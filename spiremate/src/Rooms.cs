@@ -174,28 +174,43 @@ internal sealed partial class Team
             }
             return false;
         }
-        if (sync.GetPlayerVote(Bot).voteReceived || votedChest == room) return true;
-        // Do not inspect another seat's vote. Each AI scores the entire offer for itself.
+#if STS2_BETA
+        int round = sync._currentRound;
+#else
+        int round = 0;
+#endif
+        if (sync.GetPlayerVote(Bot).voteReceived || VotedIn(round)) return true;
+        // Humans pick first. Leave their relics alone, and those of AI seats whose
+        // vote may still be queued.
+        if (Humans.Any(p => !sync.GetPlayerVote(p).voteReceived)) return true;
+        var taken = Humans.Select(p => sync.GetPlayerVote(p).index).ToHashSet();
+        foreach (var mate in active)
+            if (mate != this && mate.VotedIn(round) && mate.wanted != null)
+                taken.Add(relics.ToList().IndexOf(mate.wanted));
+        var free = Enumerable.Range(0, relics.Count).Where(i => !taken.Contains(i)).ToArray();
         var ctx = new TreasureContext { Room = (TreasureRoom)room!, Relics = relics };
         var d = new Decision(DecisionKind.Treasure, null, Seat, (int)TreasurePhase.Relic, ctx);
-        for (int i = 0; i < relics.Count; i++)
+        foreach (int i in free)
             d.Add(Verb.ChooseOption, Seat, GameRef.OfTreasureRelic(relics[i], i));
-        if (!Query(d, out var pick)) return true;
-        int index = pick?.Source.Index ?? Enumerable.Range(0, relics.Count)
-            .OrderByDescending(i => RelicScore(relics[i])).First();
-        wanted = relics[index];
+        LegalAction? pick = null;
+        if (free.Length > 1 && !Query(d, out pick)) return true;
+        int? index = free.Length == 0 ? null : pick?.Source.Index ?? free.OrderByDescending(i => RelicScore(relics[i])).First();
+        wanted = index is { } chosen ? relics[chosen] : null;
         votedChest = room;
-        Entry.Info($"Treasure vote player={Bot.NetId} index={index} wants={wanted.Id.Entry}");
-        Note(T("宝箱首选  ", "Chest vote  ") + Title(wanted));
+        votedRound = round;
+        Entry.Info($"Treasure vote player={Bot.NetId} index={index} wants={wanted?.Id.Entry} round={round}");
+        Note(wanted == null ? T("没有剩余遗物，放弃选择", "No relic left, pass") : T("宝箱首选  ", "Chest vote  ") + Title(wanted));
 #if STS2_BETA
-        Submit(new PickRelicAction(Bot, index, sync._currentRound));
+        Submit(new PickRelicAction(Bot, index, round));
 #else
         Submit(new PickRelicAction(Bot, index));
 #endif
         return true;
     }
 
+    private bool VotedIn(int round) => votedChest == room && votedRound == round;
     private AbstractRoom? votedChest;
+    private int votedRound;
     private RelicModel? wanted;
     // The vanilla result is known before the fight animation. Don't spoil the roll.
     private string? pendingAward;
@@ -236,7 +251,8 @@ internal sealed partial class Team
                         RelicPickingResultType.FoughtOver => T("争夺成功  ", "Won the roll  "),
                         _ => T("获得遗物  ", "Received  ")
                     };
-                    t.pendingAward = label + Title(award.relic);
+                    // Blitz chests award twice before the animation is over.
+                    t.pendingAward = (t.pendingAward == null ? "" : t.pendingAward + " / ") + label + Title(award.relic);
                 }
                 else if (t.votedChest == t.Run.CurrentRoom && t.wanted != null)
                 {
