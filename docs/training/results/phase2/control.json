@@ -1,0 +1,28 @@
+[
+  {
+    "run": "phase1-eval/phase1-smoke",
+    "seed": "P85S8TYPUQM6",
+    "lineup": "IRONCLAD+SILENT",
+    "ascension": 10,
+    "result": "loss",
+    "floor": 29,
+    "enemies": [
+      "INFESTED_PRISM"
+    ],
+    "decisions": 1047,
+    "abort_reason": 0
+  },
+  {
+    "run": "phase2/control/phase2-control",
+    "seed": "P85S8TYPUQM6",
+    "lineup": "IRONCLAD+SILENT",
+    "ascension": 10,
+    "result": "loss",
+    "floor": 29,
+    "enemies": [
+      "INFESTED_PRISM"
+    ],
+    "decisions": 1048,
+    "abort_reason": 0
+  }
+]

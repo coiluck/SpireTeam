@@ -1,0 +1,130 @@
+{
+  "games": 132,
+  "wins": 132,
+  "levels": [
+    {
+      "ascension": 0,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.17
+    },
+    {
+      "ascension": 1,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 2,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 3,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 4,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 5,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 6,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 7,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 8,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 9,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 45.33
+    },
+    {
+      "ascension": 10,
+      "wins_2p": 4,
+      "wins_3p": 4,
+      "wins_4p": 4,
+      "wins": 12,
+      "games": 12,
+      "mean_floor": 46.17
+    }
+  ],
+  "decisions": 271722,
+  "worker_seconds": [
+    385.76115389494225,
+    377.87023039907217
+  ],
+  "settings": {
+    "checkpoint": "../universal115.pt",
+    "version": 3734,
+    "mode": "greedy",
+    "weights": "ema",
+    "habit": "baseline",
+    "commit_select": true,
+    "commit_select_trained": true,
+    "removal_rule": "configs/removal-ratings.json",
+    "removal_rule_trained": true,
+    "rules_mode": "free",
+    "rules_mode_trained": "free",
+    "mask_reward_relic_before_card": true,
+    "mask_reward_relic_before_card_trained": true,
+    "mask_dominated_potion_discard": true,
+    "mask_dominated_potion_discard_trained": true,
+    "reset_flags": 15131,
+    "log_offers": true,
+    "act3_door_telemetry": true
+  }
+}

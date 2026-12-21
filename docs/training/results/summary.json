@@ -1,0 +1,89 @@
+{
+ "info": {
+  "checkpoint": "../universal115.pt",
+  "version": 3734,
+  "mode": "greedy",
+  "weights": "ema",
+  "habit": "baseline",
+  "commit_select": true,
+  "commit_select_trained": true,
+  "removal_rule": "configs/removal-ratings.json",
+  "removal_rule_trained": true,
+  "rules_mode": "free",
+  "rules_mode_trained": "free",
+  "mask_reward_relic_before_card": true,
+  "mask_reward_relic_before_card_trained": true,
+  "mask_dominated_potion_discard": true,
+  "mask_dominated_potion_discard_trained": true,
+  "reset_flags": 15131,
+  "log_offers": true,
+  "act3_door_telemetry": true
+ },
+ "panel": "phase1-smoke",
+ "result": "../phase1-eval/phase1-smoke/v3734-baseline.json",
+ "summary": {
+  "IRONCLAD|A10": {
+   "n": 1,
+   "wins": 1,
+   "win_rate": 1.0,
+   "lo": 0.20654931411298355,
+   "hi": 1.0,
+   "lower_one_sided": 0.2698659492195591,
+   "failures": {},
+   "mean_floor": 49.0
+  },
+  "IRONCLAD+SILENT|A10": {
+   "n": 1,
+   "wins": 0,
+   "win_rate": 0.0,
+   "lo": 0.0,
+   "hi": 0.7934506858870164,
+   "lower_one_sided": 0.0,
+   "failures": {},
+   "mean_floor": 29.0
+  },
+  "DEFECT+NECROBINDER+REGENT|A10": {
+   "n": 1,
+   "wins": 1,
+   "win_rate": 1.0,
+   "lo": 0.20654931411298355,
+   "hi": 1.0,
+   "lower_one_sided": 0.2698659492195591,
+   "failures": {},
+   "mean_floor": 46.0
+  },
+  "DEFECT+FOOL+IRONCLAD+SILENT|A10": {
+   "n": 1,
+   "wins": 1,
+   "win_rate": 1.0,
+   "lo": 0.20654931411298355,
+   "hi": 1.0,
+   "lower_one_sided": 0.2698659492195591,
+   "failures": {},
+   "mean_floor": 46.0
+  },
+  "all": {
+   "n": 4,
+   "wins": 3,
+   "win_rate": 0.75,
+   "lo": 0.3006418423283629,
+   "hi": 0.9544127392428686,
+   "lower_one_sided": 0.35616800894752504,
+   "failures": {},
+   "mean_floor": 42.5
+  }
+ },
+ "partial": false,
+ "games": 4,
+ "gamelogs_kept": 0,
+ "seconds": 50.46399558498524,
+ "decisions": 7254,
+ "games_at_cap": 0,
+ "rules": {
+  "removal_prompts": 9,
+  "removal_rule": 9,
+  "removal_other": 0,
+  "removal_cancel": 0,
+  "removal_fewer": 0
+ }
+}

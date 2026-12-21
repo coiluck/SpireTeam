@@ -1,0 +1,27 @@
+{
+ "results": {
+  "win": 30,
+  "loss": 2
+ },
+ "weaken": 531,
+ "doom_offered": 1655,
+ "doom_picked": 39,
+ "team_offered": 445,
+ "team_picked": 30,
+ "weaken_idle": 66,
+ "weaken_idle_other_attacker": 16,
+ "probed": 3014,
+ "ally_any_flips": 857,
+ "ally_any_tv_milli": 556424,
+ "own_any_flips": 376,
+ "own_any_tv_milli": 152986,
+ "doom_probed": 1206,
+ "ally_doom_milli": 127580,
+ "ally_plain_milli": 183664,
+ "own_doom_milli": 202727,
+ "own_plain_milli": 215236,
+ "mixed_block_attacks": 778,
+ "into_block": 179,
+ "absorbed_but_broken_later": 159,
+ "absorbed_wasted": 20
+}
