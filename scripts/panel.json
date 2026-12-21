@@ -1,0 +1,6 @@
+{
+  "name": "phase1-smoke",
+  "seeds": ["P85S8TYPUQM6"],
+  "lineups": ["IRONCLAD", "IRONCLAD+SILENT", "DEFECT+REGENT+NECROBINDER", "IRONCLAD+SILENT+DEFECT+FOOL"],
+  "ascensions": [10]
+}

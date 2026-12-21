@@ -1,0 +1,387 @@
+--- a/host/SpireHost.Driver.Rooms/RemoteRewards.cs
++++ b/host/SpireHost.Driver.Rooms/RemoteRewards.cs
+@@ -61,6 +61,7 @@
+         new List<RemoteRewardScreen>(2), new List<RemoteRewardScreen>(2), new List<RemoteRewardScreen>(2), new List<RemoteRewardScreen>(2),
+     };
+     private readonly Decision _decision = new Decision();
++    private readonly Dictionary<int, CardReward> _draft = new();
+     private readonly Dictionary<CardReward, IReadOnlyList<CardRewardAlternative>> _alternatives = new Dictionary<CardReward, IReadOnlyList<CardRewardAlternative>>();
+ 
+     public string Name => RoomsNames.RemoteRewards;
+@@ -94,6 +95,7 @@
+             _screens[s].Clear();
+         }
+         _alternatives.Clear();
++        _draft.Clear();
+     }
+ 
+     /// <summary>The top reward screen of a seat, or null. (FoulPotion at the merchant: the inventory is covered by it.)</summary>
+@@ -169,6 +171,8 @@
+             return;
+         }
+         _alternatives[reward] = alternatives;
++        if (ctx.Run.IsCustomGame && (ctx.Spec.CustomMask & 1) != 0 && !reward.CanSkip && ctx.CurrentRoom is MegaCrit.Sts2.Core.Rooms.EventRoom)
++            _draft[ctx.SeatOf(reward.Player)] = reward;
+     }
+ 
+     /// <summary>
+@@ -206,6 +210,7 @@
+             }
+         }
+         _alternatives.Clear();
++        _draft.Clear();
+     }
+ 
+     // ------------------------------------------------------------------------------------------------
+@@ -426,6 +431,11 @@
+         {
+             return false;
+         }
++        if (_draft.Remove(seat, out var draft))
++        {
++            ctx.Push(new RemoteCardRewardFrame(draft, ctx.Mp!.Client(seat), choiceId, _alternatives[draft]));
++            return true;
++        }
+         List<RemoteRewardScreen> screens = _screens[seat];
+         if (screens.Count == 0)
+         {
+--- a/host/SpireHost.Driver.Rooms/RoomsPatches.cs
++++ b/host/SpireHost.Driver.Rooms/RoomsPatches.cs
+@@ -79,6 +79,9 @@
+             "(RewardsSetSynchronizer.BeforeLeavingRoom :446-466 via RunManager.ExitCurrentRoom). On PROCEED with untaken rewards the driver sets the " +
+             "game's public ThrowInTestIfRewardsNotTaken = false on that set, so the TestMode-only assertion (:155-158) does not fire and OnSkipped runs at " +
+             "room exit exactly as in the real game.");
++        PatchRegistry.Prefix("custom-draft-selector", AccessTools.Method(typeof(MegaCrit.Sts2.Core.Rewards.CardReward), "OnSelect"),
++            PatchRegistry.M(typeof(RoomsPatches), nameof(DraftSelector)), PatchCategory.Plumbing,
++            "Draft invokes card rewards directly, outside the normal reward screen. Supply the same per-player selector.");
+         PatchRegistry.Note(CardRewardSelectorId, "MegaCrit.Sts2.Core.CardSelection.CardSelectorStack::PushSelector", "selector scope (per card reward)", PatchCategory.Fidelity,
+             "CardReward.OnSelect only reads the per-player selector stack when NCardRewardSelectionScreen.ShowScreen returns null (TestMode; " +
+             "Rewards/CardReward.cs:181-188). The driver pushes its own selector for that one reward and pops it as soon as the selection ends, so " +
+@@ -161,6 +164,16 @@
+         RemoteRewards.Instance?.OnSetBegun(set);
+     }
+ 
++    public static void DraftSelector(MegaCrit.Sts2.Core.Rewards.CardReward __instance)
++    {
++        RunContext? ctx = HostSession.Current?.CurrentEpisode;
++        if (ctx == null || !ctx.Run.IsCustomGame || (ctx.Spec.CustomMask & 1) == 0 ||
++            __instance.CanSkip || ctx.CurrentRoom is not EventRoom) return;
++        if (ctx.IsRemoteSeat(ctx.SeatOf(__instance.Player))) return;
++        var selector = new CardRewardSelector(ctx, __instance);
++        selector.Scope = ctx.RunManager.CardSelectorStack.PushSelector(__instance.Player, selector);
++    }
++
+     public static void AlternativesGeneratedPostfix(MegaCrit.Sts2.Core.Rewards.CardReward cardReward, System.Collections.Generic.IReadOnlyList<MegaCrit.Sts2.Core.Entities.CardRewardAlternatives.CardRewardAlternative> __result)
+     {
+         RemoteRewards.Instance?.OnAlternativesGenerated(cardReward, __result);
+--- a/host/SpireHost.Driver/Episode.cs
++++ b/host/SpireHost.Driver/Episode.cs
+@@ -26,6 +26,7 @@
+     /// <summary>True = GameMode.Dread (forces Ascension 10 + DreadRunModel Dominions &amp; Dread bosses).</summary>
+     public bool Dread;
+     public bool Blitz;
++    public int CustomMask = -1;
+ 
+     /// <summary>Optional test scenario (loadout + jump into a room); see <see cref="Scenario"/>.</summary>
+     public Scenario? Scenario;
+--- a/host/SpireHost.Driver/RunDriver.cs
++++ b/host/SpireHost.Driver/RunDriver.cs
+@@ -405,7 +405,7 @@
+             }
+             long tSetup = Stopwatch.GetTimestamp();
+             GameMode gameMode = spec.Blitz ? GameMode.Blitz : spec.Dread ? GameMode.Dread : GameMode.Standard;
+-            run = RunState.CreateForNewRun(new[] { player }, acts.Select(a => a.ToMutable()).ToList(), Array.Empty<ModifierModel>(), gameMode, false, ascension, seed);
++            run = RunState.CreateForNewRun(new[] { player }, acts.Select(a => a.ToMutable()).ToList(), CustomRules.Build(spec.CustomMask), gameMode, spec.CustomMask >= 0, ascension, seed);
+             // D.5 / fidelity R3: the value of the real predicate (RunManager.ShouldApplyTutorialModifications :644-663: Standard and not
+             // custom), so that the real discovery-order branch runs exactly when the real client runs it (a no-op for the veteran profile).
+             rm.ForceDiscoveryOrderModifications = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+@@ -702,7 +702,7 @@
+         }
+         long tSetup = Stopwatch.GetTimestamp();
+         GameMode gameMode = spec.Blitz ? GameMode.Blitz : spec.Dread ? GameMode.Dread : GameMode.Standard;
+-        RunState run = RunState.CreateForNewRun(players, acts.Select(a => a.ToMutable()).ToList(), Array.Empty<ModifierModel>(), gameMode, false, ascension, seed);
++        RunState run = RunState.CreateForNewRun(players, acts.Select(a => a.ToMutable()).ToList(), CustomRules.Build(spec.CustomMask), gameMode, spec.CustomMask >= 0, ascension, seed);
+         rm.ForceDiscoveryOrderModifications = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+         hostService = new HeadlessHostNetService(players[0].NetId);                     // a fresh service per run: RunManager.CleanUp does not dispose every synchronizer
+         hostService.WireRoundTrip = _opt.WireRoundTrip;
+@@ -725,7 +725,7 @@
+             }
+             lobbyMembers++;
+         }
+-        if (lobbyMembers != seatCount || run.Players.Count != seatCount || rm.CombatStateSynchronizer.IsDisabled || run.Modifiers.Count != 0)
++        if (lobbyMembers != seatCount || run.Players.Count != seatCount || rm.CombatStateSynchronizer.IsDisabled || CustomRules.Mask(run.Modifiers) != Math.Max(0, spec.CustomMask))
+         {
+             throw new EpisodeAbortException(AbortReason.StartFailed, "multi_seat_setup",
+                 $"Unexpected multiplayer set-up: {lobbyMembers} lobby members, {run.Players.Count} players, combat-state sync disabled = {rm.CombatStateSynchronizer.IsDisabled}, {run.Modifiers.Count} modifiers.");
+--- a/host/SpireHost.Fidelity/FidelityInvariants.cs
++++ b/host/SpireHost.Fidelity/FidelityInvariants.cs
+@@ -68,8 +68,8 @@
+         RunState run = ctx.Run;
+         bool isStandard = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+         bool isDread = run.GameMode == GameMode.Dread && !run.IsCustomGame;
+-        Require(isStandard || isDread || (run.GameMode == GameMode.Blitz && !run.IsCustomGame), "standard_run",
+-            "The host starts Standard, Blitz or Dread, non-custom runs only (the lobby path it reproduces); anything else needs its own review of RunManager.ShouldApplyTutorialModifications (RunManager.cs:644-663).");
++        Require((run.IsCustomGame && ctx.Spec.CustomMask >= 0) || isStandard || isDread || (run.GameMode == GameMode.Blitz && !run.IsCustomGame), "standard_run",
++            "The host starts supported modes only (the lobby path it reproduces); anything else needs its own review of RunManager.ShouldApplyTutorialModifications (RunManager.cs:644-663).");
+         Require(ctx.RunManager.ForceDiscoveryOrderModifications == isStandard, "discovery_order_real_branch",
+             "ForceDiscoveryOrderModifications must equal (GameMode == Standard && !IsCustomGame) at OnRunSetUp (DECISIONS-H1 D.5).");
+         foreach (Player p in run.Players)
+@@ -98,7 +98,7 @@
+             }
+             Require(lobbyOk && member == run.Players.Count, "multi_seat_lobby", "The run lobby must list every seat's net id in seat order (CombatStateSynchronizer.CheckSyncCompleted waits for exactly these).");
+             Require(!rm.CombatStateSynchronizer.IsDisabled, "multi_seat_combat_state_sync", "The combat-state sync must be enabled in a multi-seat run, as RunManager.SetUpNewMultiplayer leaves it (lead ruling Q2).");
+-            Require(run.Modifiers.Count == 0, "multi_seat_no_modifiers", "A multi-seat run of the host carries no run modifier (the treasure-room extra reward sets rely on it).");
++            Require(run.IsCustomGame == (ctx.Spec.CustomMask >= 0) && CustomRules.Mask(run.Modifiers) == Math.Max(0, ctx.Spec.CustomMask), "multi_seat_modifiers", "Unexpected custom rules.");
+         }
+         RunSetUpChecks++;
+     }
+--- a/host/SpireHost.Obs/Encoding/ObsEncoder.cs
++++ b/host/SpireHost.Obs/Encoding/ObsEncoder.cs
+@@ -374,6 +374,7 @@
+         g[Gl.ActingSeat] = actingSeat;
+         g[Gl.Ascension] = run.AscensionLevel;
+         g[Gl.GameMode] = Enum(Ev.GameMode, (int)run.GameMode);
++        g[Gl.CustomRules] = run.IsCustomGame ? (1 << 21) | _ctx.Spec.CustomMask : 0;
+         g[Gl.ActIndex] = run.CurrentActIndex;
+         ActModel act = run.Act;
+         g[Gl.ActId] = _v.Model("act", act);
+--- a/host/SpireHost.Obs/ObsCommands.cs
++++ b/host/SpireHost.Obs/ObsCommands.cs
+@@ -22,7 +22,7 @@
+ public static class ObsCommands
+ {
+     public const string Usage =
+-        "       --serve [--pipe NAME] [--max-decisions N] [--turn-cap N] [--decision-cap N] [--verbose] [--dread | --blitz] [--dread-telemetry FILE]\n" +
++        "       --serve [--pipe NAME] [--max-decisions N] [--turn-cap N] [--decision-cap N] [--verbose] [--dread | --blitz] [--custom MASK[,MASK...]] [--dread-telemetry FILE]\n" +
+         "               [--allow-debug-options [--hp N]]            (debug options: see host/README.md, test-only switches)\n" +
+         "       --export-vocab DIR --merge OLD_VOCAB_JSON            (append-only; DIR must not be the shipped vocabulary directory)\n" +
+         "obs:   --selftest [--runs N] [--quick] [--cases a,b]\n" +
+@@ -65,7 +65,7 @@
+     /// </summary>
+     public static readonly string[] ServeOptionNames =
+     {
+-        "serve", "pipe", "max-decisions", "turn-cap", "decision-cap", "verbose", "blitz", "dread", "dread-telemetry", "allow-debug-options", "hp",
++        "serve", "pipe", "max-decisions", "turn-cap", "decision-cap", "verbose", "custom", "blitz", "dread", "dread-telemetry", "allow-debug-options", "hp",
+         // process-level options of the executable
+         "game-dir", "vocab-dir", "game-log", "patch-report",
+     };
+@@ -91,6 +91,8 @@
+         {
+             return stray;
+         }
++        if (a.Keys.Contains("custom") && (a.Get("custom") ?? "").Split(',').Any(s => !int.TryParse(s, out int m) || !CustomRules.Valid(m)))
++            return "--custom requires valid, non-conflicting 21-bit masks";
+         if (a.Has("blitz") && a.Has("dread")) return "--blitz and --dread are mutually exclusive";
+         if (a.Keys.Contains("dread-telemetry") && string.IsNullOrWhiteSpace(a.Get("dread-telemetry")))
+         {
+@@ -128,6 +130,7 @@
+             AllowDebugOptions = allowDebug,
+             DebugForcedHp = allowDebug ? a.GetInt("hp", 0) : 0,
+             Verbose = a.Has("verbose"),
++            CustomMasks = a.Get("custom")?.Split(',').Select(int.Parse).ToArray() ?? Array.Empty<int>(),
+             Blitz = a.Has("blitz"),
+             Dread = a.Has("dread"),
+             DreadTelemetryPath = a.Get("dread-telemetry"),
+--- a/host/SpireHost.Obs/Protocol/ProtocolServer.cs
++++ b/host/SpireHost.Obs/Protocol/ProtocolServer.cs
+@@ -146,6 +146,7 @@
+     /// <summary>Start every episode in GameMode.Dread (forces Ascension 10 + DreadRunModel).</summary>
+     public bool Dread;
+     public bool Blitz;
++    public int[] CustomMasks = Array.Empty<int>();
+ 
+     /// <summary>Optional JSONL path: append one read-only telemetry row per finished episode (null = disabled).</summary>
+     public string? DreadTelemetryPath;
+@@ -410,6 +411,7 @@
+             return false;
+         }
+         spec = new EpisodeSpec { Seed = seed, Characters = chars, Ascension = _opt.Dread ? 10 : c.Ascension, Dread = _opt.Dread, Blitz = _opt.Blitz };
++        if (_opt.CustomMasks.Length > 0) spec.CustomMask = _opt.CustomMasks[_episodeId % _opt.CustomMasks.Length];
+         why = null;
+         return true;
+     }
+--- a/host/SpireHost.Obs/Schema/SchemaV1.cs
++++ b/host/SpireHost.Obs/Schema/SchemaV1.cs
+@@ -66,7 +66,7 @@
+     public const int Kind = 0, KindSub = 1, NSeats = 2, ViewMode = 3, ViewSeat = 4, ActingSeat = 5, Ascension = 6, GameMode = 7,
+         ActIndex = 8, ActId = 9, ActFloor = 10, TotalFloor = 11, MapRows = 12, CurRow = 13, CurCol = 14, RoomType = 15,
+         BossEncounter = 16, SecondBossEncounter = 17, AncientEvent = 18, InCombat = 19, CombatRound = 20, CombatSide = 21,
+-        PlayerPhase = 22, Reserved23 = 23, PromptKey = 24, PromptSourceCat = 25, PromptSourceId = 26, SelMin = 27, SelMax = 28,
++        PlayerPhase = 22, CustomRules = 23, PromptKey = 24, PromptSourceCat = 25, PromptSourceId = 26, SelMin = 27, SelMax = 28,
+         SelCount = 29, SelFlags = 30, EventId = 31, EventPageKey = 32, EventFlags = 33, RestFlags = 34, RewardFlags = 35,
+         ShopFlags = 36, TreasurePhase = 37, CardRewardFlags = 38, BundleFlags = 39, ConfirmKey = 40, CrystalDivinations = 41,
+         CrystalTool = 42, PlayersAlive = 43;
+--- a/py/spire/model.py
++++ b/py/spire/model.py
+@@ -136,6 +136,7 @@
+     """Zero-init Plan Token slots (0 = off, omitted from model_config_dict; 1..MAX_PLAN_SLOTS)."""
+     structured_obs: bool = False
+     """Zero-init Structured Obs encoder: AoE per-target var binding, FORECAST candidate grouping, Table 20 STRUCT_REF."""
++    custom_rules: bool = False
+     public_inputs_v2: bool = False
+     """Zero-init Public Inputs v2 encoder (CONTRACT_INPUT_1129.md): TriggerArmed + Tables 21-24."""
+     random_ban_input: bool = False
+@@ -199,6 +200,8 @@
+         del d["plan_slots"]
+     if not config.structured_obs:
+         del d["structured_obs"]
++    if not config.custom_rules:
++        del d["custom_rules"]
+     if not config.public_inputs_v2:
+         del d["public_inputs_v2"]
+     if not config.random_ban_input:
+@@ -459,6 +462,10 @@
+         else:
+             self._ban_card_static_off, self._ban_card_levels = 0, 1
+         self.reset_parameters()
++        self.custom_proj = nn.Linear(22, c, bias=False) if config.custom_rules else None
++        if self.custom_proj is not None:
++            assert config.public_inputs_v2
++            nn.init.zeros_(self.custom_proj.weight)
+         # Construct after the original initialization: disabled history retains the original RNG path.
+         if layout.public_history:
+             self.history_proj = nn.Linear(HISTORY_ROWS * d + 2 * config.d_id + HISTORY_STATS, d, bias=False)
+@@ -952,6 +959,12 @@
+             c = (self.cond_asc(cond[:, 0].clamp(0, 15)) + self.cond_seats(cond[:, 1].clamp(0, 4))
+                  + self.character_condition(chars))
+             c = self.cond_mlp(c)
++        if self.custom_proj is not None:
++            assert tok_raw is not None
++            parts = tok_raw[::T, -2:].long()
++            mask = parts[:, 0] | (parts[:, 1] << 11)
++            flags = (mask[:, None] >> torch.arange(22, device=mask.device)) & 1
++            c = c + self.custom_proj(flags.to(c.dtype))
+         if self.ban_cond_proj is not None and "ban_card_ids" in batch:
+             ban_ids = batch["ban_card_ids"].long().clamp(0, self._ban_card_rows - 1)
+             ban_mask = ban_ids > 0
+--- a/py/spire/schema.py
++++ b/py/spire/schema.py
+@@ -95,7 +95,7 @@
+     COMBAT_ROUND = 20
+     COMBAT_SIDE = 21
+     PLAYER_PHASE = 22
+-    RESERVED_23 = 23
++    CUSTOM_RULES = 23
+     PROMPT_KEY = 24
+     PROMPT_SOURCE_CAT = 25
+     PROMPT_SOURCE_ID = 26
+--- a/py/spire/tokenize.py
++++ b/py/spire/tokenize.py
+@@ -1516,6 +1516,14 @@
+         per-frame implementation kept in :mod:`spire.tokenize_ref`."""
+         return self.encode_batch((frame,)).sample(0)
+ 
++    def _custom(self, raw, rows, mask):
++        # Keep 22 public flags lossless in two unused int16 GLOBAL slots.
++        if self.width >= self._k[int(Ent.GLOBAL)] + 2:
++            raw[rows, -2] = mask & 2047
++            raw[rows, -1] = mask >> 11
++        elif mask.any():
++            raise ValueError("custom rules need two spare GLOBAL slots")
++
+     def encode_batch(self, frames: Sequence[Frame], *, sort: bool = False) -> "EncodedBatch":
+         """Tokenize the OBS / TERMINAL ``frames`` of an inference batch in one vectorised pass.
+ 
+@@ -1597,6 +1605,7 @@
+         card_base = np.empty(B, np.int32)
+         _native.encode_fill(W, fb, lens, params, prog, progn, poly, row0, edge0, types, raw, rel, edges, cond, act0,
+                             card_base)
++        self._custom(raw, row0[:-1], W[fb + _GLOB_W0 + G.CUSTOM_RULES])
+         return EncodedBatch(types, raw, rel, edges, cond, counts, row0, edge0, order, W, act0, card_base)
+ 
+     def _bucket_order(self, n_tok: I64) -> I64 | None:
+@@ -1844,6 +1853,7 @@
+         Y = GL[:, prog[int(Ent.GLOBAL)]]
+         Y[:, self._d_kind_sub] = GL[:, _G_KIND] * 16 + np.clip(GL[:, _G_SUB], 0, 15)
+         put(g0, Y, self._k[int(Ent.GLOBAL)])
++        self._custom(raw, g0, GL[:, G.CUSTOM_RULES])
+         Y = GL[:, prog[int(Ent.DECISION)]]
+         cat, sid = GL[:, _G_PCAT], GL[:, _G_PSID]
+         cc = np.clip(cat, 0, len(L.ref_off) - 1)
+--- a/py/spire/train.py
++++ b/py/spire/train.py
+@@ -154,6 +154,7 @@
+     tactical_mech: bool = False  # direct zero-init PowerMech + Forecast + Map DAG DP + Shop/Event encoder
+     plan_slots: int = 0  # plan-conditioned policy embedding slots (0 = off, omitted from config_dict)
+     structured_obs: bool = False  # zero-init AoE var binding + FORECAST candidate grouping + Table 20 STRUCT_REF
++    custom_rules: bool = False
+     public_inputs_v2: bool = False  # zero-init Public Inputs v2 (TriggerArmed + Tables 21-26)
+     random_ban_input: bool = False  # zero-init per-episode random-ban card-set conditioning (False = off)
+     fool_mech: bool = False  # zero-init pure-Python Fool mechanism completion module (False = off)
+@@ -168,6 +169,7 @@
+         config = dataclasses.replace(config, tactical_mech=True) if self.tactical_mech else config
+         config = dataclasses.replace(config, structured_obs=True) if self.structured_obs else config
+         config = dataclasses.replace(config, public_inputs_v2=True) if self.public_inputs_v2 else config
++        config = dataclasses.replace(config, custom_rules=True) if self.custom_rules else config
+         config = dataclasses.replace(config, random_ban_input=True) if self.random_ban_input else config
+         config = dataclasses.replace(config, fool_mech=True) if self.fool_mech else config
+         config = dataclasses.replace(config, crystal_mech=True) if self.crystal_mech else config
+@@ -1084,7 +1086,10 @@
+     try:
+         for i in range(n):
+             cmd = base or fake_host_command(sec.fake, seed * 1000 + i, sec.fake_latency_ms)
+-            if sec.real and i % 2 and os.environ.get("SPIRE_MIX_BLITZ") == "1":
++            custom = os.environ.get("SPIRE_CUSTOM_MASKS")
++            if sec.real and custom and i >= 2:
++                cmd = (*cmd, "--custom", custom.split(",")[i - 2])
++            elif sec.real and i % 2 and os.environ.get("SPIRE_MIX_BLITZ") == "1":
+                 cmd = (*cmd, "--blitz")
+             hosts.append(HostProcess(HostConfig(
+                 command=tuple(cmd), env=env, start_timeout=sec.start_timeout, reset_timeout=sec.reset_timeout,
+--- /dev/null
++++ b/host/SpireHost.Driver/CustomRules.cs
+@@ -0,0 +1,54 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using MegaCrit.Sts2.Core.Models;
++using MegaCrit.Sts2.Core.Models.Modifiers;
++
++namespace SpireHost.Driver;
++
++public static class CustomRules
++{
++    // Stable bit order; construction order follows the game's custom-run screen.
++    private static readonly string[] Names = {
++        "Draft", "SealedDeck", "Hoarder", "Specialized", "Insanity", "AllStar", "Flight", "Vintage",
++        "IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL",
++        "DeadlyEvents", "CursedRun", "BigGameHunter", "Midas", "Murderous", "NightTerrors", "Terminal"
++    };
++
++    public static bool Valid(int mask)
++    {
++        int exclusive = mask & 0b10011;
++        return mask >= 0 && mask < (1 << Names.Length) && (exclusive & (exclusive - 1)) == 0;
++    }
++
++    private static int Bit(string name)
++    {
++        int i = Array.IndexOf(Names, name);
++        return i >= 0 ? 1 << i : throw new InvalidOperationException("Unknown modifier: " + name);
++    }
++
++    public static int Mask(IReadOnlyList<ModifierModel> modifiers) =>
++        modifiers.Aggregate(0, (mask, m) => mask | Bit(m is CharacterCards c ? c.CharacterModel.Entry : m.GetType().Name));
++
++    public static IReadOnlyList<ModifierModel> Build(int mask)
++    {
++        if (mask < 0) return Array.Empty<ModifierModel>();
++        var result = new List<ModifierModel>();
++        foreach (var mod in ModelDb.GoodModifiers.Concat(ModelDb.BadModifiers))
++        {
++            if (mod is CharacterCards)
++            {
++                foreach (var character in ModelDb.AllCharacters)
++                {
++                    if ((mask & Bit(character.Id.Entry)) == 0) continue;
++                    var cards = (CharacterCards)mod.ToMutable();
++                    cards.CharacterModel = character.Id;
++                    result.Add(cards);
++                }
++            }
++            else if ((mask & Bit(mod.GetType().Name)) != 0) result.Add(mod.ToMutable());
++        }
++        if (!Valid(mask) || Mask(result) != mask) throw new InvalidOperationException("Bad custom mask " + mask);
++        return result;
++    }
++}

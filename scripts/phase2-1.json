@@ -1,0 +1,30 @@
+{
+ "name": "phase2-1",
+ "seeds": [
+  "5P658X769JG7",
+  "AT2T3EH96YZ6"
+ ],
+ "lineups": [
+  "IRONCLAD+SILENT",
+  "DEFECT+NECROBINDER+REGENT",
+  "DEFECT+FOOL+IRONCLAD+SILENT"
+ ],
+ "ascensions": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "created": "2026-12-19T16:30:21",
+ "generator": {
+  "source": "pcg64",
+  "rng_seed": 2026121903
+ }
+}

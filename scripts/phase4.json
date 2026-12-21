@@ -1,0 +1,14 @@
+{
+  "name": "phase4",
+  "seeds": ["ZUF851T3XRPS", "KDLGQG6D0186"],
+  "lineups": ["IRONCLAD+SILENT"],
+  "ascensions": [5],
+  "bits": ["Draft","SealedDeck","Hoarder","Specialized","Insanity","AllStar","Flight","Vintage","IRONCLAD","SILENT","DEFECT","REGENT","NECROBINDER","FOOL","DeadlyEvents","CursedRun","BigGameHunter","Midas","Murderous","NightTerrors","Terminal"],
+  "holdout": [
+    ["SILENT","DEFECT"], ["IRONCLAD","SILENT","DEFECT","REGENT","NECROBINDER","FOOL"],
+    ["Draft","DEFECT"], ["SealedDeck","SILENT"], ["Hoarder","FOOL","Midas"],
+    ["Vintage","REGENT","BigGameHunter"], ["Insanity","NECROBINDER","CursedRun"],
+    ["Flight","DeadlyEvents","NightTerrors","Terminal"], ["Specialized","AllStar","Murderous"],
+    ["Draft","Hoarder","Specialized","AllStar","Flight","Vintage","IRONCLAD","SILENT","DEFECT","REGENT","NECROBINDER","FOOL","DeadlyEvents","CursedRun","BigGameHunter","Midas","Murderous","NightTerrors","Terminal"]
+  ]
+}

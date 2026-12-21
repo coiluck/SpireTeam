@@ -1,0 +1,302 @@
+--- a/host/SpireHost.Driver.Rooms/Shop.cs
++++ b/host/SpireHost.Driver.Rooms/Shop.cs
+@@ -36,6 +36,7 @@
+ 
+ internal sealed class ShopState
+ {
++    public readonly HashSet<MerchantEntry> Tried = new();
+     /// <summary>Index = seat: the LordsParasol task of that seat that the handler is waiting for (or has waited for).</summary>
+     public readonly Task?[] Parasol = new Task?[DriverApi.MaxSeats];
+ }
+@@ -82,6 +83,39 @@
+         _context.FakeMerchant = false;
+         Decision d = _decision.Reset(DecisionKind.Shop, this, actingSeat: seat, context: _context);
+         List<MerchantEntry> entries = inventory.AllEntries;
++        // The released policy has no item IDs for Blitz. Keep its unmodified decisions as an evaluation control.
++        if (inventory.IsBlitzShop && System.Environment.GetEnvironmentVariable("SPIRE_BLITZ_SHOP") == "priority")
++        {
++            int best = -1;
++            int priority = -1;
++            for (int i = 0; i < entries.Count && inventory.BlitzChoicesRemaining > 0; i++)
++            {
++                if (entries[i] is not BlitzMerchantEntry item || item.IsCursed ||
++                    !item.IsStocked || state.Tried.Contains(item)) continue;
++                int score = item switch
++                {
++                    BlitzMerchantFullHealAndMaxHpEntry when player.Creature.CurrentHp * 2 < player.Creature.MaxHp => 6,
++                    BlitzMerchantRelicEntry => 5,
++                    BlitzMerchantCardUpgradeEntry or BlitzMerchantRandomCardUpgradesEntry => 4,
++                    BlitzMerchantCardRemovalEntry => 3,
++                    BlitzMerchantPotionsEntry when !player.HasOpenPotionSlots => -1,
++                    _ => 1
++                };
++                if (score > priority)
++                {
++                    best = i;
++                    priority = score;
++                }
++            }
++            if (best >= 0)
++            {
++                state.Tried.Add(entries[best]);
++                d.Add(Verb.ChooseOption, seat, GameRef.OfShopEntry(entries[best], best));
++            }
++            else d.Add(Verb.Proceed, seat);
++            Apply(ctx, d, 0);
++            return HandlerStep.Progressed("Blitz merchant");
++        }
+         for (int i = 0; i < entries.Count; i++)
+         {
+             MerchantEntry e = entries[i];
+@@ -127,6 +161,11 @@
+         VirtualClient? client = ctx.Mp != null && ctx.IsRemoteSeat(seat) ? ctx.Mp.Client(seat) : null;
+         if (a.Verb == Verb.Proceed)
+         {
++            if (ctx.Run.GameMode == GameMode.Blitz)
++            {
++                MerchantInventory inv = ctx.RunManager.MerchantSynchronizer.GetInventoryFor(ctx.Seats[seat]);
++                System.Console.Error.WriteLine($"[blitz] leave seat={seat} remaining={inv.BlitzChoicesRemaining}");
++            }
+             RoomsProbe.ShopLeaves++;
+             if (client != null)
+             {
+@@ -162,6 +201,11 @@
+     {
+         bool ok = await purchase;
+         RoomsProbe.Bump(RoomsProbe.ShopEntryTypesBought, entry.GetType().Name + (ok ? "" : ":cancelled"));
++        if (entry is BlitzMerchantEntry item)
++        {
++            System.Console.Error.WriteLine($"[blitz] purchase {item.MerchantEntryType} ok={ok}");
++            if (!ok && System.Environment.GetEnvironmentVariable("SPIRE_BLITZ_SHOP") == "priority") return;
++        }
+         if (!ok)
+         {
+             if (entry is MerchantCardRemovalEntry)
+--- a/host/SpireHost.Driver.Rooms/Treasure.cs
++++ b/host/SpireHost.Driver.Rooms/Treasure.cs
+@@ -9,6 +9,7 @@
+ using MegaCrit.Sts2.Core.Multiplayer.Game;
+ using MegaCrit.Sts2.Core.Multiplayer.Messages.Game;
+ using MegaCrit.Sts2.Core.Rooms;
++using MegaCrit.Sts2.Core.Runs;
+ using SpireHost.Driver;
+ 
+ namespace SpireHost.Driver.Rooms;
+@@ -137,6 +138,14 @@
+                     }
+                 }
+             }
++            if (ctx.Run.GameMode == GameMode.Blitz)
++                Console.Error.WriteLine($"[blitz] treasure final={isFinished} count={results.Count}");
++            if (!isFinished && state != null && ctx.Run.GameMode == GameMode.Blitz)
++            {
++                Array.Clear(state.PickRequested);
++                Array.Fill(state.Vote, -1);
++                ctx.ClearSeatFlag(SeatStatus.VotedTreasure);
++            }
+             if (isFinished && state != null)
+             {
+                 state.AwardFinished = true;
+--- a/host/SpireHost.Driver/DriverPatches.cs
++++ b/host/SpireHost.Driver/DriverPatches.cs
+@@ -8,12 +8,13 @@
+ namespace SpireHost.Driver;
+ 
+ /// <summary>
+-/// The two patches the driver core owns itself (installed by HostSession in every mode; ledger host\FIDELITY.md):
++/// The patches the driver core owns itself (installed by HostSession in every mode; ledger host\FIDELITY.md):
+ ///
+ ///   enemy-turn-intent-performed   which enemies have begun their move in the current enemy turn (combat C3)
++///   blitz-defer-local-vote      allow the host to coordinate each seat on the single route
+ ///   run-proceed-opens-map         RunManager.Proceed() opens the host's map (events R3)
+ ///
+-/// Both are read-only for the game: no argument, result or game state is changed.
++/// Blitz defers the local vote until virtual seats can also proceed.
+ /// </summary>
+ internal static class DriverPatches
+ {
+@@ -34,10 +35,14 @@
+             "raised inside the enemy turn (KnowledgeDemon) the way the UI shows it: without the intents of the enemies that already acted (DECISIONS-H1 F.6). " +
+             "No argument, result or state is changed.");
+ 
++        PatchRegistry.Prefix("blitz-defer-local-vote", AccessTools.Method(typeof(RunManager), "TryAdvanceToNextBlitzNode"),
++            PatchRegistry.M(typeof(DriverPatches), nameof(BlitzProceedPrefix)), PatchCategory.Plumbing,
++            "Route the automatic Blitz vote through the host map handler so all virtual seats can vote.");
++
+         PatchRegistry.Postfix("run-proceed-opens-map", AccessTools.Method(typeof(RunManager), nameof(RunManager.Proceed)),
+             PatchRegistry.M(typeof(DriverPatches), nameof(ProceedPostfix)), PatchCategory.Plumbing,
+             "RunManager.Proceed (Runs/RunManager.cs:1289-1296) only talks to the UI: unless it advances a Blitz node it calls NMapScreen.Instance?.SetTravelEnabled(true) and " +
+-            "NMapScreen.Instance?.Open(), a no-op without the node. Postfix: in a running episode whose run is not in Blitz mode the host's stand-in for 'travel enabled, map open' " +
++            "NMapScreen.Instance?.Open(), a no-op without the node. Postfix: in a running episode the host's stand-in for 'travel enabled, map open' " +
+             "is set (RunContext.OpenMap, idempotent; reset at the next room entry). Callers: the room owners' LEAVE / PROCEED actions call the game method exactly as the UI nodes do " +
+             "(NMerchantRoom.cs:183, NRestSiteRoom.cs:477, NFakeMerchant.cs:249, NEventRoom.cs:310, NCrystalSphereScreen.cs:330) and ProceedFromTerminalRewardsScreenAsync (:1266-1287). " +
+             "The game's own state is not touched.");
+@@ -101,14 +106,16 @@
+     //  run-proceed-opens-map
+     // -----------------------------------------------------------------------------------------------------
+ 
+-    /// <summary>RunManager.Proceed calls that opened the host map / were ignored (no episode, Blitz).</summary>
++    /// <summary>RunManager.Proceed calls that opened the host map / were ignored (no episode).</summary>
+     public static long ProceedOpenedMap;
+     public static long ProceedIgnored;
+ 
++    public static bool BlitzProceedPrefix() => HostSession.Current?.CurrentEpisode?.Run.GameMode != GameMode.Blitz;
++
+     public static void ProceedPostfix()
+     {
+         RunContext? ctx = HostSession.Current?.CurrentEpisode;
+-        if (ctx == null || ctx.Run.GameMode == GameMode.Blitz)
++        if (ctx == null)
+         {
+             ProceedIgnored++;
+             return;
+--- a/host/SpireHost.Driver/Episode.cs
++++ b/host/SpireHost.Driver/Episode.cs
+@@ -23,8 +23,9 @@
+     /// <summary>Requested ascension 0..10; clamped to the profile's MaxAscension exactly like the lobby does.</summary>
+     public int Ascension;
+ 
+-    /// <summary>True = GameMode.Dread (forces Ascension 10 + DreadRunModel Dominions &amp; Dread bosses); false = Standard.</summary>
++    /// <summary>True = GameMode.Dread (forces Ascension 10 + DreadRunModel Dominions &amp; Dread bosses).</summary>
+     public bool Dread;
++    public bool Blitz;
+ 
+     /// <summary>Optional test scenario (loadout + jump into a room); see <see cref="Scenario"/>.</summary>
+     public Scenario? Scenario;
+--- a/host/SpireHost.Driver/RunDriver.cs
++++ b/host/SpireHost.Driver/RunDriver.cs
+@@ -404,7 +404,7 @@
+                 player.Creature.SetCurrentHpInternal(_opt.DebugForcedHp);
+             }
+             long tSetup = Stopwatch.GetTimestamp();
+-            GameMode gameMode = spec.Dread ? GameMode.Dread : GameMode.Standard;
++            GameMode gameMode = spec.Blitz ? GameMode.Blitz : spec.Dread ? GameMode.Dread : GameMode.Standard;
+             run = RunState.CreateForNewRun(new[] { player }, acts.Select(a => a.ToMutable()).ToList(), Array.Empty<ModifierModel>(), gameMode, false, ascension, seed);
+             // D.5 / fidelity R3: the value of the real predicate (RunManager.ShouldApplyTutorialModifications :644-663: Standard and not
+             // custom), so that the real discovery-order branch runs exactly when the real client runs it (a no-op for the veteran profile).
+@@ -701,7 +701,7 @@
+             players[s] = player;
+         }
+         long tSetup = Stopwatch.GetTimestamp();
+-        GameMode gameMode = spec.Dread ? GameMode.Dread : GameMode.Standard;
++        GameMode gameMode = spec.Blitz ? GameMode.Blitz : spec.Dread ? GameMode.Dread : GameMode.Standard;
+         RunState run = RunState.CreateForNewRun(players, acts.Select(a => a.ToMutable()).ToList(), Array.Empty<ModifierModel>(), gameMode, false, ascension, seed);
+         rm.ForceDiscoveryOrderModifications = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+         hostService = new HeadlessHostNetService(players[0].NetId);                     // a fresh service per run: RunManager.CleanUp does not dispose every synchronizer
+@@ -1290,6 +1290,8 @@
+     /// <summary>Room-level frames (DECISIONS-H1 B.7) are offered to the registered frame extensions before they are sealed.</summary>
+     private void ExtendRoomFrame(Decision d)
+     {
++        // Blitz travels immediately. No extra potion input between a room and the next node.
++        if (d.Kind == DecisionKind.Map && _ctx!.Run.GameMode == GameMode.Blitz) return;
+         IReadOnlyList<IRoomFrameExtension> extensions = _session.Registry.FrameExtensions;
+         if (extensions.Count == 0 || d.Sealed)
+         {
+--- a/host/SpireHost.Fidelity/FidelityInvariants.cs
++++ b/host/SpireHost.Fidelity/FidelityInvariants.cs
+@@ -68,8 +68,8 @@
+         RunState run = ctx.Run;
+         bool isStandard = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+         bool isDread = run.GameMode == GameMode.Dread && !run.IsCustomGame;
+-        Require(isStandard || isDread, "standard_run",
+-            "The host starts Standard or Dread, non-custom runs only (the lobby path it reproduces); anything else needs its own review of RunManager.ShouldApplyTutorialModifications (RunManager.cs:644-663).");
++        Require(isStandard || isDread || (run.GameMode == GameMode.Blitz && !run.IsCustomGame), "standard_run",
++            "The host starts Standard, Blitz or Dread, non-custom runs only (the lobby path it reproduces); anything else needs its own review of RunManager.ShouldApplyTutorialModifications (RunManager.cs:644-663).");
+         Require(ctx.RunManager.ForceDiscoveryOrderModifications == isStandard, "discovery_order_real_branch",
+             "ForceDiscoveryOrderModifications must equal (GameMode == Standard && !IsCustomGame) at OnRunSetUp (DECISIONS-H1 D.5).");
+         foreach (Player p in run.Players)
+--- a/host/SpireHost.Obs/ObsCommands.cs
++++ b/host/SpireHost.Obs/ObsCommands.cs
+@@ -22,7 +22,7 @@
+ public static class ObsCommands
+ {
+     public const string Usage =
+-        "       --serve [--pipe NAME] [--max-decisions N] [--turn-cap N] [--decision-cap N] [--verbose] [--dread] [--dread-telemetry FILE]\n" +
++        "       --serve [--pipe NAME] [--max-decisions N] [--turn-cap N] [--decision-cap N] [--verbose] [--dread | --blitz] [--dread-telemetry FILE]\n" +
+         "               [--allow-debug-options [--hp N]]            (debug options: see host/README.md, test-only switches)\n" +
+         "       --export-vocab DIR --merge OLD_VOCAB_JSON            (append-only; DIR must not be the shipped vocabulary directory)\n" +
+         "obs:   --selftest [--runs N] [--quick] [--cases a,b]\n" +
+@@ -65,7 +65,7 @@
+     /// </summary>
+     public static readonly string[] ServeOptionNames =
+     {
+-        "serve", "pipe", "max-decisions", "turn-cap", "decision-cap", "verbose", "dread", "dread-telemetry", "allow-debug-options", "hp",
++        "serve", "pipe", "max-decisions", "turn-cap", "decision-cap", "verbose", "blitz", "dread", "dread-telemetry", "allow-debug-options", "hp",
+         // process-level options of the executable
+         "game-dir", "vocab-dir", "game-log", "patch-report",
+     };
+@@ -86,11 +86,12 @@
+         }
+         // R-3: the switches of a server take no value; a stray token after one is refused, a boolean literal is honoured
+         // ("--allow-debug-options false" = debug options off).
+-        string? stray = a.SwitchValueError("allow-debug-options") ?? a.SwitchValueError("verbose") ?? a.SwitchValueError("dread");
++        string? stray = a.SwitchValueError("allow-debug-options") ?? a.SwitchValueError("verbose") ?? a.SwitchValueError("blitz") ?? a.SwitchValueError("dread");
+         if (stray != null)
+         {
+             return stray;
+         }
++        if (a.Has("blitz") && a.Has("dread")) return "--blitz and --dread are mutually exclusive";
+         if (a.Keys.Contains("dread-telemetry") && string.IsNullOrWhiteSpace(a.Get("dread-telemetry")))
+         {
+             return "--dread-telemetry requires a file path";
+@@ -127,6 +128,7 @@
+             AllowDebugOptions = allowDebug,
+             DebugForcedHp = allowDebug ? a.GetInt("hp", 0) : 0,
+             Verbose = a.Has("verbose"),
++            Blitz = a.Has("blitz"),
+             Dread = a.Has("dread"),
+             DreadTelemetryPath = a.Get("dread-telemetry"),
+         };
+@@ -142,6 +144,7 @@
+             return 3;
+         }
+         Console.Error.WriteLine($"[obs] serving on {t.Name}; vocab {l.Source} hash 0x{l.Vocab.Hash:X8}, catalog hash 0x{l.CatalogHash:X8}" +
++                                (opt.Blitz ? "; BLITZ MODE" : "") +
+                                 (opt.Dread ? "; DREAD MODE (--dread)" : "") +
+                                 (!string.IsNullOrEmpty(opt.DreadTelemetryPath) ? "; telemetry -> " + opt.DreadTelemetryPath : "") +
+                                 (allowDebug ? "; DEBUG OPTIONS ALLOWED (--allow-debug-options" + (opt.DebugForcedHp != 0 ? ", forced HP " + opt.DebugForcedHp : "") + ")" : ""));
+--- a/host/SpireHost.Obs/Protocol/ProtocolServer.cs
++++ b/host/SpireHost.Obs/Protocol/ProtocolServer.cs
+@@ -145,6 +145,7 @@
+ 
+     /// <summary>Start every episode in GameMode.Dread (forces Ascension 10 + DreadRunModel).</summary>
+     public bool Dread;
++    public bool Blitz;
+ 
+     /// <summary>Optional JSONL path: append one read-only telemetry row per finished episode (null = disabled).</summary>
+     public string? DreadTelemetryPath;
+@@ -403,12 +404,12 @@
+                 return false;
+             }
+         }
+-        if (c.Ascension < 0 || c.Ascension > 20)
++        if (c.Ascension < 0 || c.Ascension > (_opt.Blitz ? 5 : 20))
+         {
+             why = "ascension " + c.Ascension;
+             return false;
+         }
+-        spec = new EpisodeSpec { Seed = seed, Characters = chars, Ascension = _opt.Dread ? 10 : c.Ascension, Dread = _opt.Dread };
++        spec = new EpisodeSpec { Seed = seed, Characters = chars, Ascension = _opt.Dread ? 10 : c.Ascension, Dread = _opt.Dread, Blitz = _opt.Blitz };
+         why = null;
+         return true;
+     }
+--- a/py/spire/train.py
++++ b/py/spire/train.py
+@@ -1084,6 +1084,8 @@
+     try:
+         for i in range(n):
+             cmd = base or fake_host_command(sec.fake, seed * 1000 + i, sec.fake_latency_ms)
++            if sec.real and i % 2 and os.environ.get("SPIRE_MIX_BLITZ") == "1":
++                cmd = (*cmd, "--blitz")
+             hosts.append(HostProcess(HostConfig(
+                 command=tuple(cmd), env=env, start_timeout=sec.start_timeout, reset_timeout=sec.reset_timeout,
+                 step_timeout=sec.step_timeout, max_restarts=sec.max_restarts, restart_window=sec.restart_window,
+@@ -1609,6 +1611,8 @@
+                 if learner.updates == fail_at:
+                     raise RuntimeError(f"injected learner failure at update {fail_at} (SPIRE_TEST_LEARNER_FAIL_AT)")
+                 m = learner.update(segs)
++                if os.environ.get("SPIRE_MIX_BLITZ") == "1":
++                    print("mix_by_env", [(s.meta.env_id, len(s.actions)) for s in segs], flush=True)
+             else:
+                 got = pipe.get(timeout=0.5)
+                 t_wait += time.perf_counter() - t0

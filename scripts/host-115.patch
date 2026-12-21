@@ -1,0 +1,122 @@
+--- a/host/SpireHost.Core/Boot/VeteranProfile.cs
++++ b/host/SpireHost.Core/Boot/VeteranProfile.cs
+@@ -113,6 +113,6 @@
+         {
+             CharacterStats cs = p.GetOrCreateCharacterStats(c.Id);
+-            cs.TotalWins = 1;
+-            cs.TotalLosses = 1;
++            cs.StandardStats.TotalWins = 1;
++            cs.StandardStats.TotalLosses = 1;
+             cs.MaxAscension = 10;
+             cs.PreferredAscension = 10;
+@@ -166,5 +166,5 @@
+         Restores++;
+         // Cheap per-reset subset of the invariants (the full set is asserted at boot on the same snapshot).
+-        if (p.NumberOfRuns <= 0 || p.EnableFtues || p.Epochs.Count < EpochCount)
++        if (p.GetTotalNumberOfRuns() <= 0 || p.EnableFtues || p.Epochs.Count < EpochCount)
+         {
+             throw new InvalidOperationException("Veteran profile invariants broken after restore.");
+@@ -216,5 +216,5 @@
+         Require(unlock.EpochUnlockCount() == epochs.Count, $"UnlockState epochs {unlock.EpochUnlockCount()} != {epochs.Count}");
+         Require(unlock.IsEpochRevealed<NeowEpoch>(), "NeowEpoch not revealed (StartedWithNeow would be false)");
+-        Require(unlock.NumberOfRuns > 0 && p.NumberOfRuns > 0, "NumberOfRuns must be > 0 (tutorial branches)");
++        Require(unlock.NumberOfRuns > 0 && p.GetTotalNumberOfRuns() > 0, "NumberOfRuns must be > 0 (tutorial branches)");
+         Require(!p.EnableFtues, "FTUEs must be off");
+ 
+@@ -245,5 +245,5 @@
+             characters++;
+             CharacterStats? cs = p.GetStatsForCharacter(c.Id);
+-            Require(cs != null && cs.MaxAscension == 10 && cs.TotalWins + cs.TotalLosses > 0, "character stats incomplete: " + c.Id.Entry);
++            Require(cs != null && cs.MaxAscension == 10 && cs.StandardStats.TotalWins + cs.StandardStats.TotalLosses > 0, "character stats incomplete: " + c.Id.Entry);
+         }
+         Require(unlock.Characters.Count() == characters, "not every character is unlocked");
+--- a/host/SpireHost.Driver/HookCache.Previews.cs
++++ b/host/SpireHost.Driver/HookCache.Previews.cs
+@@ -808,5 +808,5 @@
+     private static decimal PreviewDamageResultSum(IRunState runState, ICombatState? combatState, Creature target, decimal damage, ValueProp props, Creature? dealer, CardModel cardSource)
+     {
+-        List<DamageResult> list = CreatureCmd.GetDamageResultsPreview(runState, combatState, target, damage, props, dealer, cardSource);
++        List<DamageResult> list = CreatureCmd.GetDamageResultsPreview(runState, combatState, target, damage, props, dealer, cardSource, DamagePreviewTiming.Immediate);
+         int sum = 0;
+         for (int i = 0; i < list.Count; i++)
+--- a/host/SpireHost.Obs/Encoding/ObsEncoder.Calc.cs
++++ b/host/SpireHost.Obs/Encoding/ObsEncoder.Calc.cs
+@@ -2206,9 +2206,9 @@
+             else if (!c.HasHits && card is WahBlast)
+             {
+-                // WahBlast.cs: hitCount = HitsTwice ? 2 : 1, where HitsTwice = PlayedChoThisTurn || PlayedKiThisTurn.
++                // WahBlast.cs: hitCount = HitsTwice ? 2 : 1, where HitsTwice = HasChoMelody || HasKiMelody.
+                 // SEATS.MELODY_BITS packs Wah=1, Cho=2, Ki=4 for FOOL (ObsEncoder.Combat.cs:32-52).
+                 bool hitsTwice = (melodyBits & 6) != 0
+                     || (melodyBits == 0 && player.Character.Id.Entry != "FOOL"
+-                        && (MelodyCmd.PlayedChoThisTurn(player) || MelodyCmd.PlayedKiThisTurn(player)));
++                        && (MelodyCmd.HasChoMelody(player) || MelodyCmd.HasKiMelody(player)));
+                 h = hitsTwice ? 2 : 1;
+                 if (hitsTwice && card.CombatState != null && card.Owner != null)
+@@ -3553,5 +3553,5 @@
+             num = _hooks.ModifyDamage(_run, _cs, target, player.Creature, baseDmg, ValueProp.Move, shivCard, null, ModifyDamageHookType.All, CardPreviewMode.Normal);
+         }
+-        List<DamageResult> results = CreatureCmd.GetDamageResultsPreview(_run, _cs, target, num, ValueProp.Move, player.Creature, shivCard);
++        List<DamageResult> results = CreatureCmd.GetDamageResultsPreview(_run, _cs, target, num, ValueProp.Move, player.Creature, shivCard, DamagePreviewTiming.Immediate);
+         int sum = 0;
+         for (int i = 0; i < results.Count; i++)
+@@ -3614,5 +3614,5 @@
+     {
+         decimal num = _hooks.ModifyDamageSkipping(_run, _cs, enemy, dealer, rawBase, props, card, skipMask);
+-        List<DamageResult> results = CreatureCmd.GetDamageResultsPreview(_run, _cs, enemy, num, props, player.Creature, card);
++        List<DamageResult> results = CreatureCmd.GetDamageResultsPreview(_run, _cs, enemy, num, props, player.Creature, card, DamagePreviewTiming.Immediate);
+         int sum = 0;
+         for (int i = 0; i < results.Count; i++)
+--- a/host/SpireHost.Obs/Encoding/ObsEncoder.Combat.cs
++++ b/host/SpireHost.Obs/Encoding/ObsEncoder.Combat.cs
+@@ -29,5 +29,5 @@
+     // =====================================================================================================
+ 
+-    /// <summary>MelodyCmd.PlayedThisTurn(player, Wah/Cho/Ki) (Commands/MelodyCmd.cs:33), shown as symbols by NFoolCombatUi.</summary>
++    /// <summary>MelodyCmd.HasMelody(player, Wah/Cho/Ki) (Commands/MelodyCmd.cs:33), shown as symbols by NFoolCombatUi.</summary>
+     private static int MelodyBits(Player p)
+     {
+@@ -37,13 +37,13 @@
+         }
+         int bits = 0;
+-        if (MelodyCmd.PlayedThisTurn(p, CardTag.Wah))
++        if (MelodyCmd.HasMelody(p, CardTag.Wah))
+         {
+             bits |= 1;
+         }
+-        if (MelodyCmd.PlayedThisTurn(p, CardTag.Cho))
++        if (MelodyCmd.HasMelody(p, CardTag.Cho))
+         {
+             bits |= 2;
+         }
+-        if (MelodyCmd.PlayedThisTurn(p, CardTag.Ki))
++        if (MelodyCmd.HasMelody(p, CardTag.Ki))
+         {
+             bits |= 4;
+--- a/host/SpireHost.Obs/Encoding/ObsEncoder.PublicV2.cs
++++ b/host/SpireHost.Obs/Encoding/ObsEncoder.PublicV2.cs
+@@ -70,5 +70,5 @@
+             VenerableTeaSet vts => vts.GainEnergyInNextCombat,
+             FakeVenerableTeaSet fvts => fvts.GainEnergyInNextCombat,
+-            ConductorsBaton cb => _inCombat && !cb._triggeredThisTurn,
++            ConductorsBaton cb => _inCombat && cb._triggeredCompletions.Count == 0,
+             LavaLamp ll => Options.Calc4Truth && _inCombat && !ll.TookDamageThisCombat,
+             MusicBox mb => Options.Calc4Truth && _inCombat && !mb._wasUsedThisTurn,
+--- a/host/SpireHost.Obs/Tests/PublicInputsV2Tests.cs
++++ b/host/SpireHost.Obs/Tests/PublicInputsV2Tests.cs
+@@ -59,6 +59,6 @@
+ public static class PublicInputsV2Tests
+ {
+-    private const int ExpectedVocabHash = -2099757099;   // 0x82D83FD5
+-    private const int ExpectedCatalogHash = -1799481386; // 0x94BE17D6
++    private const int ExpectedVocabHash = -730061003;   // 0xD47C2735
++    private const int ExpectedCatalogHash = 435026937; // 0x19EDFBF9
+     private const int Flags795 = ResetFlag.AutoSingle | ResetFlag.MapInCombat | ResetFlag.UpgradePreviews | ResetFlag.TargetPreviews | ResetFlag.Forecast | ResetFlag.Calc;
+     private const int Flags6939 = Flags795 | ResetFlag.KnownDrawPositions | ResetFlag.StructuredRefs;
+@@ -578,5 +578,5 @@
+                         // Permafrost: mark activated (or play a Power) & ConductorsBaton: mark triggered
+                         ctx.LocalPlayer.Relics.OfType<Permafrost>().First()._activatedThisCombat = true;
+-                        ctx.LocalPlayer.Relics.OfType<ConductorsBaton>().First()._triggeredThisTurn = true;
++                        ctx.LocalPlayer.Relics.OfType<ConductorsBaton>().First()._triggeredCompletions.Add(default!);
+ 
+                         EncodedPair epAfter = EncodePair(l, ctx, d, Flags6939);
