@@ -1,0 +1,17 @@
+# Own repository (SpireMate fork)
+/spiremate/
+# Local toolchain, upstream clones and save backups
+/sdk/
+/external/
+/backup/
+# Weights, logs and build outputs
+*.pt
+*.safetensors
+*.dll
+*.exe
+*.pck
+*.zip
+__pycache__/
+*.py[cod]
+.env
+.env.*
