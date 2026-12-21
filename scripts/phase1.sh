@@ -11,7 +11,7 @@ case "${1:-}" in
 build)
   test ! -e host || { echo 'Use a fresh work directory for build.' >&2; exit 1; }
   (cd "$root/external/universal/weights"; tr -d '\r' < SHA256SUMS | sha256sum -c -)
-  git -C "$root/external/spirenet" archive 192d5c6 | tar -x
+  git -C "$root" archive HEAD:external/spirenet | tar -x
   bash "$root/scripts/build-host.sh" "${2:?Pass Steam game directory}"
   host/out/bin/SpireHost/release/SpireHost obs --selftest --cases public_inputs_v2 > obs.json
   cd py

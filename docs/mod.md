@@ -1,6 +1,6 @@
 # MODの改造
 
-`spiremate/` は [SpireMate](https://github.com/SupaNeko/SpireMate) v0.6.0（d9cbf77）のクローンで、改造は `spiremate` のGit履歴に4つのコミットとして記録した。`spiremate/` 自体はこのフォルダーのGitでは追跡しない。モデルの重みと通信の仕様は変えていないため、ホストだけが改造版なら公式版0.6.0の友達と遊べる。
+`spiremate/` は [SpireMate](https://github.com/SupaNeko/SpireMate) v0.6.0（d9cbf77）に改造を加えたもの。公式版の取り込みと改造は、このリポジトリの履歴で別々のコミットに分けた。モデルの重みと通信の仕様は変えていないため、ホストだけが改造版なら公式版0.6.0の友達と遊べる。
 
 ## 変更点
 

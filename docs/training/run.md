@@ -13,7 +13,7 @@ bash scripts/phase1.sh eval
 
 評価は移行直後の固定モデルを使う。既存評価と同じ出力先を利用するので、結果を比較するときは作業ディレクトリを分ける。初回学習と再開の確認は実施済みの作業先で繰り返さない。スクリプトは小規模試験専用。
 
-- Windowsの `external/` に上流2リポジトリ、`sdk/` にLinux版.NET SDK 9.0.321。パスはプロセス内で設定する。
+- Windowsの `external/spirenet/` にSpireNet 192d5c6のソース（このリポジトリに含む）、`external/universal/` に [Universal e323226](https://github.com/plebrother/SpireNet-Universal/tree/e32322687cc969b0a8e936cfa22da56ff1fc947a) のクローン（含まないので別に取得する）、`sdk/` にLinux版.NET SDK 9.0.321。パスはプロセス内で設定する。
 - WSLの `~/spireteam` にSpireNetの展開先、Python環境、学習用ゲームファイル、出力。実行ファイルやモデルをGitに含めない。
 - `universal115.pt` が移行済み重み、`init.pt` が学習開始用、`runs/phase1/ckpt/latest.pt` が学習の再開用。元モデルには書き戻さない。
 
