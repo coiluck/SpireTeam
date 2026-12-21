@@ -3,6 +3,9 @@ param(
     [int]$Floors = 3, [int]$Seconds = 70, [string]$Seed = "SPIREMATE",
     [string]$GameDir = 'D:\steam\steamapps\common\Slay the Spire 2',
     [string]$Scenario = "normal",
+    [ValidateSet("standard","blitz","dread","custom")] [string]$GameMode = "standard",
+    [string[]]$Modifiers = @(),
+    [ValidateSet("Standard","Blitz","Dread")] [string]$Base = "Standard",
     [ValidateSet("classic","universal")] [string]$Model = "classic",
     [ValidateSet("now","after","mixed","smart","varied","lateSmart")] [string]$Timing = "now",
     [ValidateRange(1,3)] [int]$Mates = 1,
@@ -16,6 +19,7 @@ param(
     [switch]$Capture,
     [switch]$Record,
     [switch]$WithClient,
+    [switch]$Solo,
     [switch]$TwoGuests,
     [switch]$ExpectFallback
 )
@@ -26,7 +30,7 @@ if ($Record) { $Capture = $true }
 $root = Split-Path -Parent $PSScriptRoot
 $lab = Join-Path $root ".work\$Lane"
 if ($TwoGuests -and $Mode -eq 'local') { throw 'Guests require an online test room' }
-$humans = if ($TwoGuests) {3} elseif ($Mode -eq 'host' -or $WithClient) {2} else {1}
+$humans = if ($TwoGuests) {3} elseif (($Mode -eq 'host' -and !$Solo) -or $WithClient) {2} else {1}
 if ($humans + $Mates -gt 4) { throw 'Standard co-op has four seats' }
 if ($Scenario -eq 'tutor' -and $Timing -notin 'after','smart') { throw 'Use -Timing after or smart for tutor.' }
 if ($Scenario -eq 'timing' -and $Timing -notin 'after','mixed') { throw 'Use -Timing after or mixed for the waiting scenario.' }
@@ -97,12 +101,14 @@ function Start-LabGame([string]$role, [int]$id) {
         Copy-Item "$root\.work\logs\$ResumeProfile\profile-$id\SpireMateLabHost\default\$id\*" $profile -Recurse
     }
     '{"schema_version":8,"language":"zhs","mod_settings":{"mods_enabled":true},"volume_master":0,"skip_intro_logo":true,"seen_ea_disclaimer":true,"fps_limit":60,"fullscreen":false}' | Set-Content "$profile\settings.save" -Encoding ascii
-    $params = @('--headless','--force-steam=off','--audio-driver','Dummy','--log-file',"$logs\$role.log","--mate-lab=$role","--clientId=$id","--floors=$Floors","--test-seed=$Seed","--scenario=$Scenario","--bot=$Bot","--mates=$Mates","--humans=$humans")
+    $params = @('--headless','--force-steam=off','--audio-driver','Dummy','--log-file',"$logs\$role.log","--mate-lab=$role","--clientId=$id","--floors=$Floors","--test-seed=$Seed","--scenario=$Scenario","--bot=$Bot","--mates=$Mates","--humans=$humans","--game-mode=$GameMode")
+    if ($Modifiers) { $params += "--modifiers=$($Modifiers -join ',')" }
+    $params += "--base=$Base"
     if ($Human) { $params += "--human=$($Human.ToUpperInvariant())" }
     $params += "--mate-timing=$Timing"
     $params += "--mate-model=$Model"
-    if ($Capture) {
-        if ($Mode -ne 'local' -or $WithClient) { throw 'Use the local isolated test only for view captures.' }
+    if ($Capture -and $id -eq 1) {
+        if ($WithClient) { throw 'Use one isolated game window for view captures.' }
         $env:SPIREMATE_CAPTURE = $logs
         if ($Record) {
             New-Item -ItemType Directory -Path "$logs\film" | Out-Null
@@ -111,7 +117,7 @@ function Start-LabGame([string]$role, [int]$id) {
         $params = @($params | Where-Object {$_ -ne '--headless'})
         $params += @('--windowed','--resolution','1280x720','--position','-16000,-16000','--single-window','--mate-capture','-wpos','-16000','-16000')
     }
-    if ($role -eq "host") { $params += '--fastmp=host_standard' }
+    if ($role -eq "host") { $params += "--fastmp=host_$GameMode" }
     if ($role -like "client*") { $params += '--fastmp=join' }
     if ($role -eq "load") { $params += '--fastmp=load' }
     $quoted = $params | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
@@ -159,5 +165,6 @@ if ($ExpectFallback) { $checks += '--fallback' }
 if ($ResumeProfile) { $checks += @('--resume', (Join-Path $root ".work\logs\$ResumeProfile")) }
 if ($Human) { $checks += @('--human', $Human.ToUpperInvariant()) }
 if ($Mode -ne 'load') { $checks += @('--bot', $Bot) }
+if ($GameMode -eq 'blitz' -or ($GameMode -eq 'custom' -and $Base -eq 'Blitz')) { $checks += '--blitz' }
 python @checks
 if ($LASTEXITCODE) { throw "Integration check failed for $testId" }

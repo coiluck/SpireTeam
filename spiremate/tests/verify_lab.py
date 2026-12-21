@@ -42,7 +42,7 @@ def verify_events(args, host, logs, entries):
                 f"{seat} incorrect follow, lethal guard or shared event")
         notes = [n["Text"] for n in entries if str(n["Id"]) == seat]
         for part, count in (("兼容处理 · 跟随房主", 3), ("兼容处理 · 随机选择", 2),
-                            ("地图兼容 · 跟随房主", 1), ("全队结果", 3)):
+                            ("地图兼容 · 跟随真人", 1), ("全队结果", 3)):
             require(sum(part in t for t in notes) == count, f"{seat} unexpected journal count for {part}")
         match(rf"Map vote player={seat} .*compatibility=no-standard-route", host)
         match(rf"LAB event re-evaluated player={seat}\b", host)
@@ -69,50 +69,61 @@ def verify_chests(args, host, logs, entries):
         require(sum(n["Text"] == "宝箱中没有遗物" for n in entries) == expected, "Missing empty chest journal")
         return
 
-    require(len(votes) == expected, "Missing or duplicate AI vote")
-    require(len(results) == expected, "Missing or duplicate award result")
+    if args.scenario == "shortage":
+        require(not votes and not results, "AI contested the only relic")
+        require(sum(n["Text"] == "没有剩余遗物，放弃选择" for n in entries) == expected, "Missing pass in journal")
+        return
+
+    rounds = 2 if args.scenario == "rounds" else 1
+    require(len(votes) == expected * rounds, "Missing or duplicate AI vote")
+    require(len(results) == expected * rounds, "Missing or duplicate award result")
     if args.scenario == "early":
         for peer in logs.values():
             early = re.findall(r"LAB first human vote floor=(\d+) index=\d+ beforeAI=True", peer)
             require(early == [str(i) for i in range(1, chests + 1)], "Human didn't vote first on every floor")
-        if args.baseline:
-            # Same seed, role and preceding rewards. Only change which seat picks first.
-            prior = (args.baseline / "host.log").read_text("utf-8", errors="replace")
-            require("LAB proactive vote" in prior, "Baseline must use the rolls scenario")
-            require(awards[:-1] == re.findall(r"LAB awarded ([^\r\n]+)", prior)[:chests-1], "Different inventory before vote")
-            require(votes == re.findall(pattern, prior)[:expected], "Human vote order changed AI preference")
-            print(f"Identical independent preferences for {len(votes)} choices")
+    if args.scenario in {"rolls", "rounds"}:
+        for peer in logs.values():
+            require(peer.count("LAB human pick ") == chests * rounds, "A human did not get to pick in every round")
 
+    # Humans always pick first. An AI takes what is left and never causes a roll.
+    require(all(kind == "OnlyOnePlayerVoted" and wanted == actual for _, kind, wanted, actual in results),
+            "AI contested a relic")
     for floor, snapshot in enumerate(awards, start=1):
-        group = slice((floor - 1) * args.mates, floor * args.mates)
-        choices = {seat: preferred for seat, index, preferred in votes[group]}
+        size = args.mates * rounds
+        group = slice((floor - 1) * size, floor * size)
+        picked = {(seat, relic) for seat, _, relic in votes[group]}
+        require(len(picked) == len({relic for _, relic in picked}) == size, f"Duplicate AI picks on floor {floor}")
+        require(picked == {(seat, actual) for seat, _, _, actual in results[group]}, f"Wrong awards on floor {floor}")
         inventory = dict(pair.split("=", 1) for pair in snapshot.split(" / "))
-        require(len(choices) == args.mates, f"Duplicate vote on floor {floor}")
-        require(set(choices) == {r[0] for r in results[group]}, f"Wrong awards on floor {floor}")
-        for seat, outcome, wanted, actual in results[group]:
-            require(choices[seat] == wanted, "Award result lost original vote")
+        for seat, _, relic in votes[group][-args.mates:]:
+            require(inventory[seat] == relic, "Award missing from inventory")
             notes = [n["Text"] for n in entries if str(n["Id"]) == seat and n["Floor"] == floor]
-            require(len(notes) >= 2 and notes[0].startswith("宝箱首选  "), "Missing first choice in journal")
-            preferred = notes[0].removeprefix("宝箱首选  ")
-            if outcome == "NoRemainder":
-                require(args.scenario == "shortage" and not actual, "Unexpected loss without consolation")
-                require(inventory[seat] != wanted, "Unsuccessful seat received contested item")
-                require(notes[1] == f"未抢到{preferred}，没有剩余遗物", "Missing loss in journal")
-            else:
-                require(inventory[seat] == actual, "Award missing from inventory")
-                if outcome == "ConsolationPrize":
-                    require(wanted != actual, "Lost roll but still received contested item")
-                    require(notes[1].startswith(f"未抢到{preferred}，改获  "), "Missing consolation in journal")
-                else:
-                    require(outcome in ("FoughtOver", "OnlyOnePlayerVoted") and wanted == actual, "Wrong winner or prize")
-                    if args.scenario == "rolls" and args.mates == 1:
-                        require(outcome == "FoughtOver", "Forced contest did not take place")
-                    result = "争夺成功  " if outcome == "FoughtOver" else "获得遗物  "
-                    require(notes[1] == result + preferred, "Missing win in journal")
-            if args.scenario == "shortage":
-                require(list(inventory.values()).count(wanted) == 1, "Sole relic must go to exactly one seat")
-    if args.scenario == "rolls":
-        print(f"Proactive rolls: {len(results)}, wins={host.count('type=FoughtOver')}, consolation={host.count('type=ConsolationPrize')}")
+            titles = [t.removeprefix("宝箱首选  ") for t in notes if t.startswith("宝箱首选  ")]
+            require(len(titles) == rounds and " / ".join("获得遗物  " + t for t in titles) in notes, "Missing pick or award in journal")
+
+
+def verify_split(args, host, logs):
+    for kind, mine, bots in (
+            ("map", r"LAB split map to=([^\r\n]+)", r"Map vote player={} .* to=(.+?) generation="),
+            ("event", r"LAB split event floor=\d+ index=(\d+)", r"Event \S+ player={} page=\d+ shared=True -> (\S+)")):
+        ballots = list(zip(*(re.findall(mine, log) for log in logs.values())))
+        split = [b for b in ballots if len(set(b)) > 1]
+        require(split, f"Humans never disagreed on a {kind} vote")
+        for seat in re.findall(r"Controlling \w+ AI=(\d+)", host):
+            votes = re.findall(bots.format(seat), host)
+            require(len(votes) == len(ballots), f"{seat} cast {len(votes)} {kind} votes in {len(ballots)} ballots")
+            if kind == "map":
+                require(all(v in b for v, b in zip(votes, ballots)), f"{seat} did not copy a human route")
+        print(f"{kind}: {len(split)} of {len(ballots)} ballots split between humans, AI voted last")
+
+
+def verify_blitz(host):
+    # Three free picks per shop, plus two for every extra-choices pick.
+    for seat in re.findall(r"Controlling \w+ AI=(\d+)", host):
+        shops = re.findall(rf"Blitz shop left player={seat} picked=(\d+) extra=(\d+) remaining=(-?\d+)", host)
+        require(shops, f"{seat} never finished a Blitz shop")
+        require(all(int(p) == 3 + 2 * int(e) and r == "0" for p, e, r in shops), f"{seat} left picks behind: {shops}")
+        print(f"AI {seat} Blitz picks per shop: {[int(p) for p, _, _ in shops]}")
 
 
 def verify_smart(args, host, logs, seats):
@@ -286,9 +297,6 @@ def check(args):
             for page in range(4):
                 require(f"LAB page {page} bounds=" in log, f"{role} missing viewer page {page}")
             require("LAB review completed" in log, f"{role} could not review battle actions")
-        if args.scenario == "rolls":
-            require(log.count("LAB proactive vote") == args.floors - 1, f"{role} missing proactive vote")
-            require(log.count("LAB contest ") == args.floors - 1, f"{role} did not contest")
     require(len(observed) == 1, "Clients disagree on end state or journal")
     if args.bot:
         count = 6 if args.build == "v0.115.0" else 5
@@ -312,15 +320,19 @@ def check(args):
         models = set(re.findall(r"SpireNet ready: (\w+)", host))
         require(all((m == "UNIVERSAL") == (args.model == "universal") for m in models),
                 f"Run mixed different policies: {models}")
-        if not args.fallback and args.floors >= 3 and not args.resume:
+        if not args.fallback and args.floors >= 3 and not args.resume and args.scenario not in {"shortage", "empty", "split"}:
             require(models, "Expected at least one policy evaluation")
     if args.timing:
         verify_timing(args, host, logs, journal)
     entries = journal["Records"]
     count, checksum, names = next(iter(observed))[1]
     require(len(entries) == int(count) and digest(entries) == checksum, "History incomplete at vanilla checkpoint")
-    if args.scenario in {"rolls", "early", "shortage", "empty"}:
+    if args.scenario in {"rolls", "early", "shortage", "empty", "rounds"}:
         verify_chests(args, host, logs, entries)
+    if args.blitz and not args.resume:
+        verify_blitz(host)
+    if args.scenario == "split":
+        verify_split(args, host, logs)
     if args.scenario == "eventcompat":
         verify_events(args, host, logs, entries)
     if "load" in logs:
@@ -360,10 +372,10 @@ if __name__ == "__main__":
     parser.add_argument("floors", type=int)
     parser.add_argument("--fallback", action="store_true")
     parser.add_argument("--human")
+    parser.add_argument("--blitz", action="store_true")
     parser.add_argument("--bot")
     parser.add_argument("--model", choices=["classic", "universal"])
     parser.add_argument("--timing", choices=["now", "after", "mixed", "smart", "varied", "lateSmart"])
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--build")
-    parser.add_argument("--baseline", type=Path, help="Optional reference rolls profile directory for early votes")
     check(parser.parse_args())

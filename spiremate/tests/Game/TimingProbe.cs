@@ -40,7 +40,7 @@ internal static class TimingProbe
         button.EmitSignal(OptionButton.SignalName.ItemSelected, index);
     }
 
-    internal static void CheckPicker(NCharacterSelectScreen screen, int i)
+    internal static void CheckPicker(Control screen, int i)
     {
         var picker = (OptionButton)screen.FindChild("MateTiming" + (i + 1), true, false);
         ulong id = Lobby.BotId + (ulong)i;

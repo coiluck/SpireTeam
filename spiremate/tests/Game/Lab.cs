@@ -51,7 +51,8 @@ internal static class Lab
                 __result = RoomType.Monster;
                 return;
             }
-            if (scenario is "rolls" or "empty" or "shortage" or "early") { __result = RoomType.Treasure; return; }
+            if (scenario is "rolls" or "empty" or "shortage" or "early" or "rounds") { __result = RoomType.Treasure; return; }
+            if (scenario == "split") { __result = RoomType.Event; return; }
             if (scenario == "removal" && __instance.DebugOnlyGetState()!.ActFloor == 1) { __result = RoomType.Shop; return; }
             if (scenario == "special" && __instance.DebugOnlyGetState()!.ActFloor <= 2)
             {
@@ -79,6 +80,20 @@ internal static class Lab
                 case "shortage": __result = player.NetId == 1; break;
             }
         }
+    }
+
+    // Offer the Blitz chest (two picks each) through the game's own code.
+    [HarmonyPatch(typeof(TreasureRoomRelicSynchronizer), "BeginRelicPicking")]
+    static class TwoRounds
+    {
+        static void Prefix(out GameMode __state)
+        {
+            var run = RunManager.Instance.DebugOnlyGetState()!;
+            __state = run.GameMode;
+            if (CommandLineHelper.GetValue("scenario") == "rounds") AccessTools.Property(typeof(RunState), "GameMode").SetValue(run, GameMode.Blitz);
+        }
+        static void Postfix(GameMode __state) =>
+            AccessTools.Property(typeof(RunState), "GameMode").SetValue(RunManager.Instance.DebugOnlyGetState()!, __state);
     }
 
     // Restrict the test shop to the regular card removal service for the AI.
@@ -110,6 +125,7 @@ internal static class Lab
                 };
                 return;
             }
+            if (Split && roomType == RoomType.Event) { model = ModelDb.Event<JungleMazeAdventure>(); return; }
             if (CommandLineHelper.GetValue("scenario") != "special" || roomType != RoomType.Event) return;
             model = __instance.DebugOnlyGetState()!.ActFloor == 1
                 ? ModelDb.Event<JungleMazeAdventure>() : ModelDb.Event<CrystalSphere>();
@@ -180,10 +196,70 @@ internal static class Lab
         }
     }
 
+    // A fresh test profile has unlocked neither Blitz nor Dread, which the host checks
+    // on join, nor Neow, the first room of those modes and of custom runs.
+    [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Unlocks.UnlockState), MethodType.Constructor, new[] { typeof(ProgressState) })]
+    static class ModesUnlocked
+    {
+        static void Postfix(MegaCrit.Sts2.Core.Unlocks.UnlockState __instance)
+        {
+            if (CommandLineHelper.GetValue("game-mode") is null or "standard") return;
+            __instance._unlockedEpochIds.Add(MegaCrit.Sts2.Core.Timeline.EpochModel.GetId<MegaCrit.Sts2.Core.Timeline.Epochs.BlitzEpoch>());
+            __instance._unlockedEpochIds.Add(MegaCrit.Sts2.Core.Timeline.EpochModel.GetId<MegaCrit.Sts2.Core.Timeline.Epochs.DreadEpoch>());
+            __instance._unlockedEpochIds.Add(MegaCrit.Sts2.Core.Timeline.EpochModel.GetId<MegaCrit.Sts2.Core.Timeline.Epochs.NeowEpoch>());
+        }
+    }
+
+    [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Multiplayer.Game.MerchantSynchronizer), "OnMerchantExited")]
+    static class BlitzPicks
+    {
+        static void Prefix(MegaCrit.Sts2.Core.Multiplayer.Game.MerchantSynchronizer __instance)
+        {
+            foreach (var inv in __instance._inventories.Where(i => i.IsBlitzShop && Lobby.IsBot(i.Player.NetId)))
+            {
+                var used = inv.BlitzEntries.Where(e => e.Status == MegaCrit.Sts2.Core.Entities.Merchant.BlitzMerchantEntry.BlitzEntryStatus.Used).ToArray();
+                Entry.Info($"Blitz shop left player={inv.Player.NetId} picked={used.Length} " +
+                    $"extra={used.Count(e => e is MegaCrit.Sts2.Core.Entities.Merchant.BlitzMerchantTwoMoreChoicesEntry)} remaining={inv.BlitzChoicesRemaining} {string.Join(",", used.Select(e => e.MerchantEntryType))}");
+            }
+        }
+    }
+
     static ulong next;
     static AbstractRoom? entered;
     static AbstractRoom? checkedAwards;
     static AbstractRoom? done;
+    static ulong humanPickAt;
+    static ulong disclaimerAt;
+    static bool ruled;
+
+    // Set the custom rules through the screen's own widgets, like a host would.
+    // --modifiers=Draft,Hoarder,SILENT  --base=Standard|Blitz|Dread
+    static void ChooseRules(MegaCrit.Sts2.Core.Nodes.Screens.CustomRun.NCustomRunScreen screen)
+    {
+        var wanted = (CommandLineHelper.GetValue("modifiers") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var ticked = screen._modifiersList.GetAllModifiers().Where(m => wanted.Contains(m is
+            MegaCrit.Sts2.Core.Models.Modifiers.CharacterCards cards ? cards.CharacterModel.Entry : m.GetType().Name)).ToList();
+        if (ticked.Count != wanted.Length) throw new Exception("LAB unknown modifier in " + string.Join(",", wanted));
+        screen._modifiersList.SetTickedModifiers(ticked);
+        var mode = Enum.Parse<GameMode>(CommandLineHelper.GetValue("base") ?? "Standard");
+        if (screen.Lobby.GameMode != mode) screen.Lobby.SetGameMode(mode);
+        Entry.Info($"LAB custom base={screen.Lobby.GameMode} modifiers={string.Join(",", screen.Lobby.Modifiers.Select(m => m.Id.Entry))}");
+        if (screen.Lobby.Modifiers.Count != wanted.Length) throw new Exception("LAB modifiers not applied");
+    }
+
+    // Two humans disagree on every route and shared event. The guest votes last,
+    // well after the host, and must not see any AI ballot before that.
+    static bool Split => CommandLineHelper.GetValue("scenario") == "split";
+    static ulong? hostVotedAt;
+    static bool GuestMustWait(RunState run, ulong now, Func<Player, bool> voted)
+    {
+        if (!Split || !role!.StartsWith("client", StringComparison.Ordinal)) return false;
+        if (!voted(run.Players.First(p => !Lobby.IsBot(p.NetId)))) { hostVotedAt = null; return true; }
+        if (now < (hostVotedAt ??= now) + 2500) return true;
+        hostVotedAt = null;
+        if (run.Players.Any(p => Lobby.IsBot(p.NetId) && voted(p))) throw new Exception("LAB AI voted before every human");
+        return false;
+    }
     static ulong logAt;
     static bool started;
     static bool configured;
@@ -290,8 +366,46 @@ internal static class Lab
                 started = true;
                 return;
             }
-            if (top is not NCharacterSelectScreen select || select.Lobby == null) return;
-            var lobby = select.Lobby;
+            if (top is MegaCrit.Sts2.Core.Nodes.Screens.CustomRun.NCustomRunLoadScreen resume)
+            {
+                if (resume._lobby == null || resume._lobby.Players.Count < resume._lobby.Run.Players.Count) return;
+                if (role == "load" && (resume.FindChild("MateLockedModel", true, false) is not Label label ||
+                    !label.IsVisibleInTree() || !label.Text.Contains(TimingProbe.ModelName)))
+                    throw new Exception("Incorrect locked model on custom resume");
+                ViewerProbe.Snap("custom-load");
+                Entry.Info($"LAB ready to load {resume._lobby.Players.Count} history={Journal.Lines.Count()} digest={LogDigest()}");
+                resume._lobby.SetReady(true);
+                started = true;
+                return;
+            }
+            var (lobby, avatars) = top switch
+            {
+                NCharacterSelectScreen s => (s.Lobby, s._charButtonContainer),
+                MegaCrit.Sts2.Core.Nodes.Screens.Blitz.NBlitzScreen b => (b.Lobby, b._charButtonContainer),
+                MegaCrit.Sts2.Core.Nodes.Screens.Dread.NDreadScreen d => (d.Lobby, d._charButtonContainer),
+                MegaCrit.Sts2.Core.Nodes.Screens.CustomRun.NCustomRunScreen c => (c.Lobby, c._charButtonContainer),
+                _ => (null, null)
+            };
+            if (top is not Control select || lobby == null || avatars == null) return;
+            var intro = select.GetChildren().FirstOrDefault(c => c is MegaCrit.Sts2.Core.Nodes.Screens.Blitz.NBlitzInfoDisclaimer
+                or MegaCrit.Sts2.Core.Nodes.Screens.Dread.NDreadInfoDisclaimer);
+            if (intro != null)
+            {
+                if (disclaimerAt == 0) { disclaimerAt = now; next = now + 1500; return; }
+                if (select.GetNodeOrNull<Control>("SpireMateBar")?.IsVisibleInTree() == true) throw new Exception("LAB AI bar covers the mode intro");
+                ViewerProbe.Snap("mode-intro");
+                _ = intro is MegaCrit.Sts2.Core.Nodes.Screens.Blitz.NBlitzInfoDisclaimer blitz ? blitz.CloseScreen()
+                    : ((MegaCrit.Sts2.Core.Nodes.Screens.Dread.NDreadInfoDisclaimer)intro).CloseScreen();
+                next = now + 1500;
+                return;
+            }
+            if (!ruled && role == "host" && select is MegaCrit.Sts2.Core.Nodes.Screens.CustomRun.NCustomRunScreen rules)
+            {
+                ChooseRules(rules);
+                ruled = true;
+                next = now + 500;
+                return;
+            }
             var selected = ModelDb.AllCharacters.First(c => c.Id.Entry == CommandLineHelper.GetValue("bot"));
             int target = int.Parse(CommandLineHelper.GetValue("mates") ?? "1");
             int humans = int.Parse(CommandLineHelper.GetValue("humans") ?? (role == "local" ? "1" : "2"));
@@ -300,7 +414,7 @@ internal static class Lab
                 throw new Exception("LAB guest can see AI management");
             NCharacterSelectButton Avatar(string id)
             {
-                var button = select._charButtonContainer.GetChildren().OfType<NCharacterSelectButton>()
+                var button = avatars.GetChildren().OfType<NCharacterSelectButton>()
                     .FirstOrDefault(c => c.Character?.Id.Entry == id);
                 if (button == null || button.IsLocked) throw new Exception("LAB locked or missing " + id);
                 return button;
@@ -327,7 +441,7 @@ internal static class Lab
             {
                 if (role == "host" && CommandLineHelper.GetValue("scenario") == "rooms" && lobby.Players.Count(p => !Lobby.IsBot(p.id)) < humans) return;
                 T Find<T>(string name) where T : Node => (T)(select.FindChild(name, true, false) ?? throw new Exception("No " + name));
-                if (lobby.MaxAscension != 10) throw new Exception("LAB standard ascension cap " + lobby.MaxAscension);
+                if (select is NCharacterSelectScreen && lobby.MaxAscension != 10) throw new Exception("LAB standard ascension cap " + lobby.MaxAscension);
                 foreach (var model in ModelDb.AllCharacters.Where(Lobby.Supports)) _ = Avatar(model.Id.Entry);
                 var add = Find<Button>("ToggleAI");
                 var current = lobby.Players.Count(p => Lobby.IsBot(p.id));
@@ -461,9 +575,16 @@ internal static class Lab
             // queue is paused. Let vanilla complete and sync the selection.
             if (!Lobby.IsBot(me.NetId) && NPlayerHand.Instance is
                 { IsInCardSelection: true, CurrentMode: NPlayerHand.Mode.SimpleSelect } hand &&
-                hand._prefs.MinSelect == 1 && hand._prefs.MaxSelect == 1 &&
+                (hand._prefs.MinSelect == 0 || hand._prefs.MinSelect == 1 && hand._prefs.MaxSelect == 1) &&
                 hand._selectionCompletionSource is { Task.IsCompleted: false } selection)
             {
+                // Gambling Chip and similar choices may be confirmed without a card.
+                if (hand._prefs.MinSelect == 0)
+                {
+                    selection.SetResult(Array.Empty<CardModel>());
+                    Entry.Info("LAB confirmed empty hand choice");
+                    return;
+                }
                 var holder = hand.ActiveHolders.FirstOrDefault(h => h.CardNode?.Model is { } c &&
                     c.Owner == me && (hand._currentSelectionFilter?.Invoke(c) ?? true));
                 if (holder == null) return;
@@ -479,7 +600,12 @@ internal static class Lab
             if (TimingProbe.Give(me, cm, rm, state, now)) return;
             if (SmartProbe.Act(me, rm, state, now)) return;
             var enemy = state.Enemies.FirstOrDefault(e => e.IsHittable);
-            var card = me.PlayerCombatState!.Hand.Cards.FirstOrDefault(c => c.CanPlay() && (c.IsValidTarget(enemy) || c.IsValidTarget(null)));
+            var card = me.PlayerCombatState!.Hand.Cards.FirstOrDefault(c => c.CanPlay() && (c.IsValidTarget(enemy) || c.IsValidTarget(null)) &&
+                // Blitz and custom runs start with extra cards whose prompts this script cannot answer.
+                (run.GameMode != GameMode.Blitz && !run.IsCustomGame || Journey.Enabled && !run.IsCustomGame ||
+                    c is MegaCrit.Sts2.Core.Models.Cards.Thunderclap || c.Rarity == MegaCrit.Sts2.Core.Entities.Cards.CardRarity.Basic));
+            // Only the host ends the journey's fights, so two killing blows never race.
+            if (Journey.Enabled && role.StartsWith("client", StringComparison.Ordinal)) card = null;
             if (ViewerProbe.Recording) next = now + 840;
             GameAction request = card == null
                 ? new EndPlayerTurnAction(me, me.PlayerCombatState.TurnNumber)
@@ -509,7 +635,7 @@ internal static class Lab
                 if (advanced != fight) { advanced = fight; rm.ProceedFromTerminalRewardsScreen(); }
                 return;
             }
-            if (NMapScreen.Instance?.IsTravelEnabled != true) return;
+            if (run.GameMode != GameMode.Blitz && NMapScreen.Instance?.IsTravelEnabled != true) return;
         }
         if (run.CurrentRoom is EventRoom)
         {
@@ -529,6 +655,9 @@ internal static class Lab
                     if (Journey.Enabled && ev.Id.Entry == "VAKUU" && ev.CurrentOptions.Count > 1)
                         idx = Enumerable.Range(0, ev.CurrentOptions.Count).FirstOrDefault(i => !ev.CurrentOptions[i].IsLocked &&
                             !ev.CurrentOptions[i].TextKey.EndsWith("WHISPERING_EARRING", StringComparison.Ordinal), idx);
+                    if (GuestMustWait(run, now, p => sync.GetPlayerVote(p) != null)) return;
+                    if (Split && role.StartsWith("client", StringComparison.Ordinal)) idx = ev.CurrentOptions.Count - 1;
+                    if (Split) Entry.Info($"LAB split event floor={run.TotalFloor} index={idx}");
                     if (idx >= 0) sync.ChooseLocalOption(idx);
                     next = now + 450;
                 }
@@ -545,16 +674,8 @@ internal static class Lab
             var sync = rm.TreasureRoomRelicSynchronizer;
             if (done != entered)
             {
-                if (CommandLineHelper.GetValue("scenario") == "rolls")
-                {
-                    // Nobody opens their own chest until all bots have voted. This checks
-                    // that neither the host nor a guest has to select anything first.
-                    if (run.Players.Where(p => Lobby.IsBot(p.NetId)).Any(p => sync.GetPlayerVote(p).index == null)) return;
-                    if (run.Players.Any(p => !Lobby.IsBot(p.NetId) && sync.GetPlayerVote(p).voteReceived))
-                        throw new Exception("A human voted before the test opened both chests");
-                    Entry.Info($"LAB proactive vote floor={run.TotalFloor} before opening chest");
-                }
                 done = entered;
+                humanPickAt = now + 4000;
                 _ = NRun.Instance!.TreasureRoom!.OpenChest();
                 if (CommandLineHelper.GetValue("scenario") == "early" && sync.CurrentRelics is { Count: > 0 } pool)
                 {
@@ -567,26 +688,43 @@ internal static class Lab
             }
             if (sync.CurrentRelics is { Count: > 0 } loot)
             {
+                // Like a real player, wait until the previous round's relics are handed out.
+                if (NRun.Instance!.TreasureRoom!._relicCollection._holdersInUse.Count != loot.Count) return;
                 if (!sync.GetPlayerVote(me).voteReceived)
                 {
                     int index = run.GetPlayerSlotIndex(me) % loot.Count;
-                    if (CommandLineHelper.GetValue("scenario") == "rolls")
+                    if (CommandLineHelper.GetValue("scenario") is "rolls" or "rounds")
                     {
-                        if (sync.GetPlayerVote(run.Players.Single(p => p.NetId == Lobby.BotId)).index is not { } aiVote) return;
-                        index = aiVote;
-                        ViewerProbe.Snap("vote" + run.TotalFloor);
-                        Entry.Info($"LAB contest {loot[index].Id.Entry} index={index}");
+                        // Think for a while, then every human picks the same relic. The host goes first.
+                        if (now < humanPickAt || role.StartsWith("client", StringComparison.Ordinal) &&
+                            !sync.GetPlayerVote(run.Players.First(p => !Lobby.IsBot(p.NetId))).voteReceived) return;
+                        if (run.Players.Any(p => Lobby.IsBot(p.NetId) && sync.GetPlayerVote(p).voteReceived))
+                            throw new Exception("LAB AI picked before a human");
+                        index = 0;
+                        humanPickAt = now + 4000;
                     }
+                    Entry.Info($"LAB human pick floor={run.TotalFloor} relic={loot[index].Id.Entry}");
                     sync.PickRelicLocally(index);
                 }
                 return;
             }
             if (!NRun.Instance!.TreasureRoom!._relicCollection.RelicPickingFinished().IsCompleted) return;
-            if (checkedAwards != entered && CommandLineHelper.GetValue("scenario") is "rolls" or "shortage" or "early" or "empty")
+            if (checkedAwards != entered && CommandLineHelper.GetValue("scenario") is "rolls" or "shortage" or "early" or "empty" or "rounds")
             {
                 checkedAwards = entered;
                 Entry.Info("LAB awarded " + string.Join(" / ", run.Players.Select(p => $"{p.NetId}={p.Relics.LastOrDefault()?.Id.Entry}")));
             }
+        }
+        // Blitz has no map. The proceed button votes for the only route.
+        if (run.GameMode == GameMode.Blitz)
+        {
+            if (rm.MapSelectionSynchronizer.GetVote(me) == null)
+            {
+                if (run.CurrentRoom is MerchantRoom) ViewerProbe.Snap("blitz-shop");
+                rm.Proceed();
+            }
+            next = now + 600;
+            return;
         }
         if (NMapScreen.Instance?.IsTravelEnabled != true)
         {
@@ -597,8 +735,13 @@ internal static class Lab
         if (map.GetVote(me) != null) return;
         var point = run.CurrentMapPoint == null ? run.Map.StartingMapPoint :
             EventProbe.Enabled && run.ActFloor == 3 ? run.CurrentMapPoint.Children.FirstOrDefault() :
+            // Like the map screen: with Flight the row lookup cannot see the boss.
+            run.CurrentMapPoint.coord.row == run.Map.GetRowCount() - 1 ? run.Map.BossMapPoint :
             MapTravel.GetTravelablePointsFrom(run, run.CurrentMapPoint).OrderBy(p => p.PointType == MapPointType.Monster ? 0 : 1).FirstOrDefault();
-        if (point == null) return;
+        if (point == null || GuestMustWait(run, now, p => map.GetVote(p) != null)) return;
+        if (Split && run.CurrentMapPoint != null && role.StartsWith("client", StringComparison.Ordinal))
+            point = MapTravel.GetTravelablePointsFrom(run, run.CurrentMapPoint).Last(p => p != point || run.CurrentMapPoint.Children.Count == 1);
+        if (Split) Entry.Info($"LAB split map to={point.coord}");
         var vote = new MapVote { coord = point.coord, mapGenerationCount = map.MapGenerationCount };
         rm.ActionQueueSynchronizer.RequestEnqueue(new VoteForMapCoordAction(me, run.MapLocation, vote));
         next = now + 600;
