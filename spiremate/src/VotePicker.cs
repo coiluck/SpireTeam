@@ -3,7 +3,11 @@ using System.Linq;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Multiplayer;
+using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
+#if STS2_BETA
+using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
+#endif
 using MegaCrit.Sts2.Core.Runs;
 
 namespace SpireMate;
@@ -71,24 +75,34 @@ internal static partial class LobbyUI
     [HarmonyPatch(typeof(NMultiplayerLoadGameScreen), nameof(NMultiplayerLoadGameScreen.OnSubmenuOpened))]
     private static class ResumeVotes
     {
-        static void Postfix(NMultiplayerLoadGameScreen __instance)
+        static void Postfix(NMultiplayerLoadGameScreen __instance) => Resume(__instance, () => __instance._runLobby);
+    }
+
+#if STS2_BETA
+    [HarmonyPatch(typeof(NCustomRunLoadScreen), nameof(NCustomRunLoadScreen.OnSubmenuOpened))]
+    private static class ResumeCustomVotes
+    {
+        static void Postfix(NCustomRunLoadScreen __instance) => Resume(__instance, () => __instance._lobby);
+    }
+#endif
+
+    private static void Resume(Control screen, Func<LoadRunLobby?> current)
+    {
+        var lobby = current();
+        if (lobby?.NetService is not NetHostGameService host || !Lobby.Supports(lobby.GameMode) ||
+            !lobby.Run.Players.Any(p => Lobby.IsBot(p.NetId)))
         {
-            var lobby = __instance._runLobby;
-            if (lobby?.NetService is not NetHostGameService host || lobby.GameMode != GameMode.Standard ||
-                !lobby.Run.Players.Any(p => Lobby.IsBot(p.NetId)))
-            {
-                ClearBar(__instance);
-                return;
-            }
-            bool CanEdit() => __instance._runLobby == lobby && host.IsConnected && !lobby._isBeginningRun &&
-                lobby.Players.Any(p => p.id == host.NetId && !p.isReady);
-            var bar = Bar(__instance);
-            var row = Ui.Row(Ui.Panel(bar, "101B26F7", "8B7855", 12, 9), 12);
-            var model = Ui.Text(row, L("本局模型  ", "Run model  ") + ModelTitle(Journal.Model), 18, Ui.Teal);
-            model.Name = "MateLockedModel";
-            var lockVotes = VotePickers(row, CanEdit);
-            var timer = new Timer { WaitTime = 0.2, Autostart = true }.Into(bar);
-            timer.Timeout += () => lockVotes(!CanEdit());
+            ClearBar(screen);
+            return;
         }
+        bool CanEdit() => current() == lobby && host.IsConnected && !lobby._isBeginningRun &&
+            lobby.Players.Any(p => p.id == host.NetId && !p.isReady);
+        var bar = Bar(screen);
+        var row = Ui.Row(Ui.Panel(bar, "101B26F7", "8B7855", 12, 9), 12);
+        var model = Ui.Text(row, L("本局模型  ", "Run model  ") + ModelTitle(Journal.Model), 18, Ui.Teal);
+        model.Name = "MateLockedModel";
+        var lockVotes = VotePickers(row, CanEdit);
+        var timer = new Timer { WaitTime = 0.2, Autostart = true }.Into(bar);
+        timer.Timeout += () => lockVotes(!CanEdit());
     }
 }

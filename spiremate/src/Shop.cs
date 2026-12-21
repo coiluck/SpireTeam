@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using SpireHost.Driver;
@@ -20,6 +21,8 @@ internal sealed partial class Team
     private Task<bool>? purchase;
     private string? receipt;
     private MerchantRoom? leftShop;
+    // Blitz offers several free picks. Never repeat one that was cancelled.
+    private readonly HashSet<MerchantEntry> tried = new();
 
     // Beta waits for every seat to finish its own purchases and announce departure.
     // A purchase may suspend for a synchronized removal choice. Keep pumping the
@@ -27,6 +30,14 @@ internal sealed partial class Team
     private bool FinishPurchase(MerchantRoom shop)
     {
         if (leftShop == shop) return false;
+        if (Purchasing()) return true;
+        Send(new ExitingMerchantRoomMessage { Location = Location });
+        leftShop = shop;
+        return false;
+    }
+
+    private bool Purchasing()
+    {
         if (purchase is { IsCompleted: false }) return true;
         if (purchase != null)
         {
@@ -36,8 +47,6 @@ internal sealed partial class Team
             purchase = null;
             receipt = null;
         }
-        Send(new ExitingMerchantRoomMessage { Location = Location });
-        leftShop = shop;
         return false;
     }
 #endif
@@ -47,6 +56,7 @@ internal sealed partial class Team
         if (room is not MerchantRoom shop) return false;
 #if STS2_BETA
         if (visitedShop == shop) return FinishPurchase(shop);
+        if (Purchasing()) return true;
         var sync = Manager.MerchantSynchronizer;
         if (sync._inventories.Count <= Seat) return true;
         var inv = sync.GetInventoryFor(Bot);
@@ -65,6 +75,15 @@ internal sealed partial class Team
                 MerchantCardRemovalEntry when !Bot.Deck.Cards.Any(c => c.IsRemovable) => -1,
                 MerchantCardEntry c when c.CreationResult != null => CardRank(c.CreationResult.Card) + (c.IsOnSale ? 12 : 0),
                 MerchantPotionEntry when Bot.HasOpenPotionSlots => 20,
+#if STS2_BETA
+                BlitzMerchantEntry b when tried.Contains(b) => -1,
+                BlitzMerchantFullHealAndMaxHpEntry when Bot.Creature.CurrentHp * 2 < Bot.Creature.MaxHp => 6,
+                BlitzMerchantEntry { IsCursed: true } => 1,
+                BlitzMerchantRelicEntry => 5,
+                BlitzMerchantCardUpgradeEntry or BlitzMerchantRandomCardUpgradesEntry => 4,
+                BlitzMerchantCardRemovalEntry => 3,
+                BlitzMerchantEntry => 2,
+#endif
                 _ => -1
             };
         var entries = inv.AllEntries.ToList();
@@ -76,11 +95,19 @@ internal sealed partial class Team
         }
         d.Add(Verb.Proceed, Seat);
         if (!Query(d, out var pick)) return true;
-        visitedShop = shop;
         var item = pick?.Verb == Verb.Proceed ? null : (pick?.Source.Object as MerchantEntry)
             ?? d.Actions.Select(a => a.Source.Object).OfType<MerchantEntry>().OrderByDescending(Rank).FirstOrDefault();
+#if STS2_BETA
+        if (item is BlitzMerchantEntry picked) tried.Add(picked);
+        else visitedShop = shop;
+#else
+        visitedShop = shop;
+#endif
         if (item == null)
         {
+#if STS2_BETA
+            if (!inv.IsBlitzShop)
+#endif
             Note(T("离开商店，保留金币", "Leave shop and save gold"));
 #if STS2_BETA
             return FinishPurchase(shop);
@@ -91,7 +118,10 @@ internal sealed partial class Team
         Entry.Info($"Shop {item.GetType().Name} cost {item.Cost}");
 #if STS2_BETA
         if (item.Id is not { } id || item.Player != Bot || !item.IsStocked || !item.EnoughGold)
+        {
+            visitedShop = shop;
             return FinishPurchase(shop);
+        }
         // Match the game's remote handler. Broadcast only to peers and keep the
         // host's task directly, so the sender never pays twice or acts as the host.
         receipt = PurchaseLabel(item);

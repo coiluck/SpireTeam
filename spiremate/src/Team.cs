@@ -54,6 +54,10 @@ internal sealed partial class Team
     {
         (Run, Bot, Host) = (run, bot, host);
         timing = Journal.TimingFor(bot.NetId);
+#if STS2_BETA
+        // Blitz has a single route and no map screen to read.
+        if (run.GameMode == GameMode.Blitz) routeMode = VoteMode.FollowHost;
+#endif
     }
 
     private static Team[] Controlled()

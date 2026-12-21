@@ -65,6 +65,9 @@ internal sealed partial class Team
             attempted.Clear();
             selecting.Clear();
             extra.Clear();
+#if STS2_BETA
+            tried.Clear();
+#endif
             eventAt = now + 550;
             Entry.Info($"Floor {Run.TotalFloor}: {room?.GetType().Name}");
         }

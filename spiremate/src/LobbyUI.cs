@@ -4,6 +4,11 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
+#if STS2_BETA
+using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
+using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
+using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
+#endif
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Saves;
@@ -32,7 +37,11 @@ internal static partial class LobbyUI
         bar.OffsetBottom = 80;
         bar.AddThemeConstantOverride("separation", 10);
         var timer = new Timer { WaitTime = 0.12, Autostart = true }.Into(bar);
-        void Align() => bar.Visible = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance?.OpenModal == null;
+        void Align() => bar.Visible = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance?.OpenModal == null
+#if STS2_BETA
+            && !screen.GetChildren().Any(c => c is NBlitzInfoDisclaimer or NDreadInfoDisclaimer)
+#endif
+            ;
         timer.Timeout += Align;
         Align();
         return bar;
@@ -56,16 +65,38 @@ internal static partial class LobbyUI
     [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.OnSubmenuOpened))]
     internal static class HostMenu
     {
-        static void Postfix(NCharacterSelectScreen __instance)
-        {
-            var lobby = __instance.Lobby;
-            if (lobby?.NetService.Type != NetGameType.Host || lobby.GameMode != MegaCrit.Sts2.Core.Runs.GameMode.Standard) { ClearBar(__instance); return; }
-            var bar = Bar(__instance);
-            var roles = ModelDb.AllCharacters
-                .Where(Lobby.Supports)
-                .OrderBy(c => c.Id.Entry == "IRONCLAD" ? 0 : c.Id.Entry == "SILENT" ? 1 : 2).ToArray();
-            if (roles.Length == 0) return;
-            Build(__instance, lobby, roles, bar);
-        }
+        static void Postfix(NCharacterSelectScreen __instance) => Open(__instance, () => __instance.Lobby);
+    }
+
+#if STS2_BETA
+    [HarmonyPatch(typeof(NBlitzScreen), nameof(NBlitzScreen.OnSubmenuOpened))]
+    internal static class BlitzMenu
+    {
+        static void Postfix(NBlitzScreen __instance) => Open(__instance, () => __instance.Lobby);
+    }
+
+    [HarmonyPatch(typeof(NDreadScreen), nameof(NDreadScreen.OnSubmenuOpened))]
+    internal static class DreadMenu
+    {
+        static void Postfix(NDreadScreen __instance) => Open(__instance, () => __instance.Lobby);
+    }
+
+    [HarmonyPatch(typeof(NCustomRunScreen), nameof(NCustomRunScreen.OnSubmenuOpened))]
+    internal static class CustomMenu
+    {
+        static void Postfix(NCustomRunScreen __instance) => Open(__instance, () => __instance.Lobby);
+    }
+#endif
+
+    static void Open(Control screen, Func<StartRunLobby?> current)
+    {
+        var lobby = current();
+        if (lobby?.NetService.Type != NetGameType.Host || !Lobby.Supports(lobby.GameMode)) { ClearBar(screen); return; }
+        var bar = Bar(screen);
+        var roles = ModelDb.AllCharacters
+            .Where(Lobby.Supports)
+            .OrderBy(c => c.Id.Entry == "IRONCLAD" ? 0 : c.Id.Entry == "SILENT" ? 1 : 2).ToArray();
+        if (roles.Length == 0) return;
+        Build(current, lobby, roles, bar);
     }
 }

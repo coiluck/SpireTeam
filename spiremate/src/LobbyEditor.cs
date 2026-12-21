@@ -5,7 +5,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
-using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 
 namespace SpireMate;
 
@@ -17,7 +16,7 @@ internal static partial class LobbyUI
     private static string ModelTitle(RunModel model) => model == RunModel.Universal
         ? L("团队 Universal", "Universal") : L("经典 SpireNet", "Classic");
 
-    private static OptionButton ModelPicker(Control row, NCharacterSelectScreen screen, StartRunLobby lobby)
+    private static OptionButton ModelPicker(Control row, Func<StartRunLobby?> current, StartRunLobby lobby)
     {
         Ui.Text(row, L("本局模型", "Run model"), 18);
         var picker = new OptionButton
@@ -34,7 +33,7 @@ internal static partial class LobbyUI
         picker.Select((int)Journal.Model);
         picker.ItemSelected += index =>
         {
-            if (screen.Lobby == lobby && index is 0 or 1) Journal.SetModel(lobby, (RunModel)index);
+            if (current() == lobby && index is 0 or 1) Journal.SetModel(lobby, (RunModel)index);
             picker.Select((int)Journal.Model);
         };
         return picker;
@@ -49,7 +48,7 @@ internal static partial class LobbyUI
         }
     }
 
-    private static void Build(NCharacterSelectScreen screen, StartRunLobby lobby, CharacterModel[] roles, Control bar)
+    private static void Build(Func<StartRunLobby?> current, StartRunLobby lobby, CharacterModel[] roles, Control bar)
     {
         bool local = lobby.NetService is NetHostGameService { NetHost: CouchHost };
         if (local && !Lobby.HasBot(lobby)) Lobby.Add(lobby, roles[0]);
@@ -59,8 +58,8 @@ internal static partial class LobbyUI
         var count = Ui.Text(head, "", 19, Ui.White, true);
         count.CustomMinimumSize = new(215, 0);
         var preferences = Ui.Row(head, 12);
-        var modelPicker = ModelPicker(preferences, screen, lobby);
-        var lockVotes = VotePickers(preferences, () => screen.Lobby == lobby && Lobby.CanEdit(lobby));
+        var modelPicker = ModelPicker(preferences, current, lobby);
+        var lockVotes = VotePickers(preferences, () => current() == lobby && Lobby.CanEdit(lobby));
         var list = Ui.Column(content);
         bool open = local;
         bool locked = false;
@@ -77,7 +76,7 @@ internal static partial class LobbyUI
 
         void Refresh(bool rebuild = false)
         {
-            if (screen.Lobby != lobby || lobby.Players.Count == 0 || !lobby.NetService.IsConnected) return;
+            if (current() != lobby || lobby.Players.Count == 0 || !lobby.NetService.IsConnected) return;
             var bots = lobby.Players.Where(p => Lobby.IsBot(p.id)).OrderBy(p => p.slotId).ToArray();
             var key = string.Join(",", bots.Select(b => $"{b.id}/{b.character.Id.Entry}"));
             bool ready = !Lobby.CanEdit(lobby);
@@ -118,7 +117,7 @@ internal static partial class LobbyUI
                 name.AddThemeStyleboxOverride("focus", Ui.Surface("12212D", Ui.Teal));
                 void Apply()
                 {
-                    if (screen.Lobby != lobby || !lobby.Players.Any(p => p.id == id)) return;
+                    if (current() != lobby || !lobby.Players.Any(p => p.id == id)) return;
                     Journal.Rename(lobby, id, name.Text);
                     name.Text = Journal.Name(id);
                 }
@@ -137,7 +136,7 @@ internal static partial class LobbyUI
                 chooser.Select(Array.FindIndex(roles, c => c == b.character));
                 chooser.ItemSelected += index =>
                 {
-                    if ((ulong)index >= (ulong)roles.Length || screen.Lobby != lobby) return;
+                    if ((ulong)index >= (ulong)roles.Length || current() != lobby) return;
                     Lobby.Change(lobby, roles[index], id);
                 };
                 var timing = new OptionButton
@@ -155,13 +154,13 @@ internal static partial class LobbyUI
                 timing.Select((int)Journal.TimingFor(id));
                 timing.ItemSelected += index =>
                 {
-                    if (screen.Lobby != lobby) return;
+                    if (current() != lobby) return;
                     if (index is 0 or 1 or 2) Journal.SetTiming(lobby, id, (CombatTiming)index);
                     timing.Select((int)Journal.TimingFor(id));
                 };
                 var remove = Ui.Button(L("移除", "Remove"), () =>
                 {
-                    if (screen.Lobby != lobby) return;
+                    if (current() != lobby) return;
                     Lobby.Remove(lobby, id);
                     Refresh(true);
                 }, 18).Into(row);
@@ -174,7 +173,7 @@ internal static partial class LobbyUI
 
         add = Ui.Button("", () =>
         {
-            if (screen.Lobby != lobby || !Lobby.CanEdit(lobby)) return;
+            if (current() != lobby || !Lobby.CanEdit(lobby)) return;
             commit?.Invoke();
             var next = roles.FirstOrDefault(c => !lobby.Players.Any(p => p.character == c)) ?? roles[0];
             Lobby.Add(lobby, next);
