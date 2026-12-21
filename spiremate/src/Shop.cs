@@ -65,38 +65,37 @@ internal sealed partial class Team
         var inv = shop.Inventories.FirstOrDefault(i => i.Player == Bot);
         if (inv == null) return false;
 #endif
-        var ctx = new ShopContext { Inventory = inv };
-        var d = new Decision(DecisionKind.Shop, null, Seat, context: ctx);
-        int Rank(MerchantEntry e) => e switch
-            {
-                MerchantRelicEntry => 90,
-                MerchantCardRemovalEntry when Bot.Deck.Cards.Any(c => c.IsRemovable && CardRank(c) < 0) => 100,
-                MerchantCardRemovalEntry when Bot.Deck.Cards.Any(c => c.IsRemovable && CardRank(c) < 16) => 52,
-                MerchantCardRemovalEntry when !Bot.Deck.Cards.Any(c => c.IsRemovable) => -1,
-                MerchantCardEntry c when c.CreationResult != null => CardRank(c.CreationResult.Card) + (c.IsOnSale ? 12 : 0),
-                MerchantPotionEntry when Bot.HasOpenPotionSlots => 20,
+        MerchantEntry? item;
 #if STS2_BETA
-                BlitzMerchantEntry b when tried.Contains(b) => -1,
-                BlitzMerchantFullHealAndMaxHpEntry when Bot.Creature.CurrentHp * 2 < Bot.Creature.MaxHp => 6,
-                BlitzMerchantEntry { IsCursed: true } => 1,
-                BlitzMerchantRelicEntry => 5,
-                BlitzMerchantCardUpgradeEntry or BlitzMerchantRandomCardUpgradesEntry => 4,
-                BlitzMerchantCardRemovalEntry => 3,
-                BlitzMerchantEntry => 2,
+        if (inv.IsBlitzShop)
+            item = BlitzShop.Choose(Bot, inv, tried);
+        else
 #endif
-                _ => -1
-            };
-        var entries = inv.AllEntries.ToList();
-        for (int i = 0; i < entries.Count; i++)
         {
-            var e = entries[i];
-            if (!e.IsStocked || !e.EnoughGold || e.Cost < 0 || Rank(e) <= 0) continue;
-            d.Add(Verb.ChooseOption, Seat, GameRef.OfShopEntry(e, i));
+            var ctx = new ShopContext { Inventory = inv };
+            var d = new Decision(DecisionKind.Shop, null, Seat, context: ctx);
+            int Rank(MerchantEntry e) => e switch
+                {
+                    MerchantRelicEntry => 90,
+                    MerchantCardRemovalEntry when Bot.Deck.Cards.Any(c => c.IsRemovable && CardRank(c) < 0) => 100,
+                    MerchantCardRemovalEntry when Bot.Deck.Cards.Any(c => c.IsRemovable && CardRank(c) < 16) => 52,
+                    MerchantCardRemovalEntry when !Bot.Deck.Cards.Any(c => c.IsRemovable) => -1,
+                    MerchantCardEntry c when c.CreationResult != null => CardRank(c.CreationResult.Card) + (c.IsOnSale ? 12 : 0),
+                    MerchantPotionEntry when Bot.HasOpenPotionSlots => 20,
+                    _ => -1
+                };
+            var entries = inv.AllEntries.ToList();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var e = entries[i];
+                if (!e.IsStocked || !e.EnoughGold || e.Cost < 0 || Rank(e) <= 0) continue;
+                d.Add(Verb.ChooseOption, Seat, GameRef.OfShopEntry(e, i));
+            }
+            d.Add(Verb.Proceed, Seat);
+            if (!Query(d, out var pick)) return true;
+            item = pick?.Verb == Verb.Proceed ? null : (pick?.Source.Object as MerchantEntry)
+                ?? d.Actions.Select(a => a.Source.Object).OfType<MerchantEntry>().OrderByDescending(Rank).FirstOrDefault();
         }
-        d.Add(Verb.Proceed, Seat);
-        if (!Query(d, out var pick)) return true;
-        var item = pick?.Verb == Verb.Proceed ? null : (pick?.Source.Object as MerchantEntry)
-            ?? d.Actions.Select(a => a.Source.Object).OfType<MerchantEntry>().OrderByDescending(Rank).FirstOrDefault();
 #if STS2_BETA
         if (item is BlitzMerchantEntry picked) tried.Add(picked);
         else visitedShop = shop;
