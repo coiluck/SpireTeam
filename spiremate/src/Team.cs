@@ -24,6 +24,8 @@ internal sealed partial class Team
     internal readonly Player Bot;
     internal readonly NetHostGameService Host;
     internal Player Human => Run.Players.First(p => p.NetId == Host.NetId);
+    internal IEnumerable<Player> Humans => Run.Players.Where(p =>
+        !Lobby.IsBot(p.NetId) && Manager.RunLobby!.PlayerIds.Contains(p.NetId));
     internal RunLocation Location => Manager.RunLocationTargetedBuffer.CurrentLocation;
     // Run message-bus callbacks outside the game's dispatch stack. NetMessageBus reuses
     // one handler list, so a nested dispatch would invalidate the outer enumeration.

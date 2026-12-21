@@ -37,6 +37,7 @@ internal sealed partial class Team
 
         uint? mine = null, host = null;
         bool follow = shared && sharedEventMode == VoteMode.FollowHost;
+        var human = Human;
         if (shared)
         {
             mine = sync.GetPlayerVote(Bot);
@@ -45,8 +46,10 @@ internal sealed partial class Team
                 return EventBlocked(progress, now, "incomplete-shared-page");
             if (follow)
             {
-                host = sync.GetPlayerVote(Human);
-                if (!host.HasValue || host == mine) return true;
+                if (HumanToFollow((ev, page), p => sync.GetPlayerVote(p).HasValue) is not { } followed) return true;
+                human = followed;
+                host = sync.GetPlayerVote(human);
+                if (host == mine) return true;
             }
             if (sync.Events.Any(e => e.CurrentOptions.Count != ev.CurrentOptions.Count)) progress.Reason = "unequal-buttons";
         }
@@ -68,12 +71,12 @@ internal sealed partial class Team
                     options[voted].WillKillPlayer?.Invoke(Bot) != true)
                 {
                     index = (int)voted;
-                    label = T("跟随房主", "Follow host");
+                    label = T("跟随真人", "Follow players");
                 }
                 else
                 {
                     if (mine.HasValue || !ChooseEventOption(ev, out index)) return true;
-                    if (shared) label = follow ? T("房主选项不可用，改投", "Host choice unavailable, voted")
+                    if (shared) label = follow ? T("真人选项不可用，改投", "Player choice unavailable, voted")
                         : T("自主投票", "Independent vote");
                 }
             }
@@ -88,7 +91,7 @@ internal sealed partial class Team
         {
             if (shared)
             {
-                host ??= sync.GetPlayerVote(Human);
+                host ??= sync.GetPlayerVote(human);
                 // A human vote may win even when we vote differently. Never
                 // complete a ballot with an out-of-range index on another seat.
                 int limit = System.Math.Min(EventIndexLimit, sync.Events.Min(e => e.CurrentOptions.Count));
@@ -105,7 +108,7 @@ internal sealed partial class Team
         if (page != sync._pageIndex || shared != sync.IsShared || Run.CurrentRoom != room || ev.IsFinished ||
             ev != sync.GetEventForPlayer(Bot) || !ev.CurrentOptions.SequenceEqual(options) || !Clickable(option) ||
             shared && (sync.GetPlayerVote(Bot) != mine || mine == index ||
-                host.HasValue && sync.GetPlayerVote(Human) != host)) return true;
+                host.HasValue && sync.GetPlayerVote(human) != host)) return true;
 
         SubmitEventOption(now, progress, option, index, label);
         return true;

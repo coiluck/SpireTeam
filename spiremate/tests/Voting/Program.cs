@@ -80,20 +80,49 @@ var votes = follower.Manager.MapSelectionSynchronizer;
 follower.Tick();
 votes.Ballots[follower.Run.Players[2]] = new(elite.coord, 1);
 follower.Tick();
-Expect(follower.Sent.Count == 0 && follower.Queries == 0, "wait for host, ignore guest");
+Expect(follower.Sent.Count == 0 && follower.Queries == 0, "wait for the human, ignore another AI");
 votes.Ballots[follower.Human] = new(rest.coord, 0);
 follower.Tick();
 Expect(follower.Sent.Count == 0, "discard stale host vote");
 votes.Ballots[follower.Human] = new(rest.coord, 1);
 follower.Tick();
 follower.Tick();
-Expect(follower.Sent.Single().Vote.coord == rest.coord && follower.Notes.Single().Contains("跟随房主"), "copy host once while queued");
+Expect(follower.Sent.Single().Vote.coord == rest.coord && follower.Notes.Single().Contains("跟随真人"), "copy host once while queued");
 follower.Resolve();
 follower.Tick();
 Expect(follower.Sent.Count == 1, "no duplicate follow vote");
 votes.Ballots[follower.Human] = new(elite.coord, 1);
 follower.Tick();
 Expect(follower.Sent.Count == 2 && follower.Sent.Last().Vote.coord == elite.coord, "follow changed vote");
+
+// Two humans disagree. Every AI waits for both, copies exactly one of them and
+// sticks to that human. Over many ballots neither human is favored.
+int hostCopies = 0;
+for (int i = 0; i < 400; i++)
+{
+    var mixed = Make(VoteMode.FollowHost);
+    mixed.Run.Guests.Add(2);
+    var guest = mixed.Run.Players[2];
+    votes = mixed.Manager.MapSelectionSynchronizer;
+    votes.Ballots[i % 2 == 0 ? mixed.Human : guest] = new(i % 2 == 0 ? rest.coord : elite.coord, 1);
+    mixed.Tick();
+    votes.Ballots[i % 2 == 0 ? guest : mixed.Human] = new(i % 2 == 0 ? elite.coord : rest.coord, 0);
+    mixed.Tick();
+    if (mixed.Sent.Count != 0) throw new InvalidOperationException("voted before every human");
+    votes.Ballots[mixed.Human] = new(rest.coord, 1);
+    votes.Ballots[guest] = new(elite.coord, 1);
+    mixed.Tick();
+    mixed.Resolve();
+    for (int again = 0; again < 5; again++) mixed.Tick();
+    if (mixed.Sent.Count != 1) throw new InvalidOperationException("switched to another human");
+    bool host = mixed.Sent[0].Vote.coord == rest.coord;
+    if (host) hostCopies++;
+    votes.Ballots[host ? mixed.Human : guest] = new(shop.coord, 1);
+    mixed.Tick();
+    if (mixed.Sent.Count != 2 || mixed.Sent[1].Vote.coord != shop.coord)
+        throw new InvalidOperationException("did not track the same human");
+}
+Expect(hostCopies is > 120 and < 280, $"unbiased choice between two humans ({hostCopies}/400)");
 
 var ai = Make();
 votes = ai.Manager.MapSelectionSynchronizer;
@@ -219,11 +248,11 @@ Team EventSeat(VoteMode mode = VoteMode.Independent, bool shared = true)
 var copy = EventSeat(VoteMode.FollowHost);
 var es = copy.Manager.EventSynchronizer;
 es.Ballots[copy.Run.Players[2]] = 0;
-Expect(copy.EventTick() && copy.EventVotes.Count == 0 && copy.Queries == 0, "wait for host, ignore guest event vote");
+Expect(copy.EventTick() && copy.EventVotes.Count == 0 && copy.Queries == 0, "wait for the human, ignore another AI event vote");
 es.Ballots[copy.Human] = 1;
 copy.EventTick();
 copy.EventTick();
-Expect(copy.EventVotes.Single().optionIndex == 1 && copy.Notes.Single().Contains("跟随房主") && copy.Queries == 0,
+Expect(copy.EventVotes.Single().optionIndex == 1 && copy.Notes.Single().Contains("跟随真人") && copy.Queries == 0,
     "mirror event vote exactly once");
 es.Ballots[copy.Human] = 0;
 copy.EventTick();
@@ -235,6 +264,22 @@ es.Ballots.Clear();
 es._pageIndex++;
 copy.EventTick();
 Expect(copy.EventVotes.Count == 2, "do not reuse host vote on next page");
+
+hostCopies = 0;
+for (int i = 0; i < 400; i++)
+{
+    var mixed = EventSeat(VoteMode.FollowHost);
+    mixed.Run.Guests.Add(2);
+    es = mixed.Manager.EventSynchronizer;
+    es.Ballots[mixed.Human] = 0;
+    mixed.EventTick();
+    if (mixed.EventVotes.Count != 0) throw new InvalidOperationException("event vote before every human");
+    es.Ballots[mixed.Run.Players[2]] = 1;
+    for (int again = 0; again < 5; again++) mixed.EventTick();
+    if (mixed.EventVotes.Count != 1 || mixed.Queries != 0) throw new InvalidOperationException("event vote not copied once");
+    if (mixed.EventVotes[0].optionIndex == 0) hostCopies++;
+}
+Expect(hostCopies is > 120 and < 280, $"unbiased event vote between two humans ({hostCopies}/400)");
 
 var firstVote = EventSeat();
 es = firstVote.Manager.EventSynchronizer;

@@ -11,11 +11,13 @@ global using MegaCrit.Sts2.Core.Multiplayer.Messages.Game.Sync;
 global using MegaCrit.Sts2.Core.Entities.Multiplayer;
 global using SpireHost.Driver;
 global using SpireMate;
+global using Player = SpireMate.Actor;
 
 namespace MegaCrit.Sts2.Core.Entities.Multiplayer
 {
     enum NetScreenType { None, Map }
 }
+namespace MegaCrit.Sts2.Core.Entities.Players { }
 namespace MegaCrit.Sts2.Core.Map
 {
     enum MapPointType { Shop, Treasure, RestSite, Monster, Elite, Boss, Ancient, Unknown }
@@ -233,6 +235,7 @@ namespace SpireMate
         public Room CurrentRoom { get; set; } = new();
         public int CurrentRoomCount { get; set; } = 1;
         public List<Actor> Players { get; } = [new(0), new(1), new(2)];
+        public HashSet<int> Guests { get; } = new();
         public bool CanTravel { get; set; } = true;
         public bool FreeTravel { get; set; }
     }
@@ -243,6 +246,7 @@ namespace SpireMate
         public Services Host => Manager;
         public Actor Bot => Run.Players[Seat];
         public Actor Human => Run.Players[0];
+        public IEnumerable<Actor> Humans => Run.Players.Where(p => p.Seat == 0 || Run.Guests.Contains(p.Seat));
         public int Seat { get; } = seat;
         public Room room => Run.CurrentRoom;
         public MerchantRoom? visitedShop { get; set; }

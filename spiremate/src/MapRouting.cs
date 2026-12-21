@@ -1,6 +1,8 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Map;
@@ -16,6 +18,23 @@ internal sealed partial class Team
     private Task? pendingRouteVote;
     private ulong? routeReadySince;
     private int routeGeneration;
+    private Player? lead;
+    private object? leadBallot;
+
+    // The game draws one ballot at random. Wait for every human, then copy one of
+    // them at random, so AI seats never change the odds between disagreeing humans.
+    // Keep the same human for the whole ballot and follow them if they change it.
+    private Player? HumanToFollow(object ballot, Func<Player, bool> voted)
+    {
+        var humans = Humans.ToArray();
+        if (humans.Length == 0 || !humans.All(voted)) return null;
+        if (!ballot.Equals(leadBallot) || !humans.Contains(lead))
+        {
+            leadBallot = ballot;
+            lead = humans[Random.Shared.Next(humans.Length)];
+        }
+        return lead;
+    }
 
     // Called after this seat has dealt with its combat rewards, prompts and room actions.
     private void VoteForRoute(ulong now)
@@ -55,12 +74,12 @@ internal sealed partial class Team
         else
         {
             // A map mod may replace the outgoing connections with its own UI.
-            // Copy only a live host ballot, never guess a coordinate or go back to start.
-            if (sync.GetVote(Human) is not { } hostVote || hostVote.mapGenerationCount != generation ||
-                hostVote.Equals(previous)) return;
-            vote = hostVote;
-            label = reason == null ? T("跟随房主", "Follow host") :
-                T("地图兼容 · 跟随房主", "Map compatibility · Follow host");
+            // Copy only a live human ballot, never guess a coordinate or go back to start.
+            if (HumanToFollow((source, generation), p => sync.GetVote(p)?.mapGenerationCount == generation) is not { } human ||
+                sync.GetVote(human) is not { } humanVote || humanVote.Equals(previous)) return;
+            vote = humanVote;
+            label = reason == null ? T("跟随真人", "Follow players") :
+                T("地图兼容 · 跟随真人", "Map compatibility · Follow players");
         }
         if ((uint)vote.coord.row > byte.MaxValue || (uint)vote.coord.col > byte.MaxValue ||
             Run.CurrentMapCoord == vote.coord ||
@@ -145,7 +164,7 @@ internal sealed partial class Team
             return selected;
 
         // A missing or still-loading model must not force an independent seat to
-        // follow the host. Tie breaking is deterministic and consumes no game RNG.
+        // follow the humans. Tie breaking is deterministic and consumes no game RNG.
         return points.OrderByDescending(RouteScore).First();
     }
 

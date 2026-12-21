@@ -20,7 +20,7 @@ internal static partial class LobbyUI
             picker.GetPopup().AddThemeFontOverride("font", Ui.Font);
             picker.GetPopup().AddThemeFontSizeOverride("font_size", 18);
             if (allowInherit) picker.AddItem(L("与选路一致", "Same as route"));
-            picker.AddItem(L("跟随房主", "Follow host"));
+            picker.AddItem(L("跟随真人", "Follow players"));
             picker.AddItem(L("自主选择", "Independent"));
             return picker;
         }
@@ -36,11 +36,11 @@ internal static partial class LobbyUI
             events.Select(settings.SharedEventOverride is { } mode ? 1 + (int)mode : 0);
             Lock(!canEdit());
             var routeHelp = settings.RouteMode == VoteMode.Independent
-                ? L("每名 AI 独立选路。读不到可走路线时会跟随房主。", "AI votes independently and follows the host if routes are unavailable.")
-                : L("AI 等房主投票后选择同一路线。", "AI teammates wait and vote for the host's route.");
+                ? L("每名 AI 独立选路。读不到可走路线时会跟随真人。", "AI votes independently and follows the players if routes are unavailable.")
+                : L("AI 等所有真人投票后，随机跟随其中一人的路线。", "AI teammates wait for every player, then copy one player's vote at random.");
             var eventHelp = settings.SharedEventMode == VoteMode.Independent
                 ? L("原版公共事件独立投票。模组事件会尝试跟随房主，无法跟随时随机投票。", "Independent votes on vanilla events. Modded events try to follow the host, then pick a valid alternative.")
-                : L("公共事件每一页都跟随房主投票。", "Each AI follows the host's vote on every shared event page.");
+                : L("公共事件每一页都等所有真人投票后，随机跟随其中一人。", "On every shared event page, each AI waits for every player, then copies one player's vote at random.");
             title.Text = L("AI 选路", "AI routes");
             if (settings.Problem != null)
             {
