@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(Beta)'=='true'">$(DefineConstants);STS2_BETA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Combat.cs;../../src/TurnRecheck.cs;../../src/HumanTurns.cs" />
+    <Compile Include="../../src/SmartTiming.cs;../../src/DamageWindow.cs;../../src/JointCombat.cs" />
+    <Compile Include="../../vendor/Encoder/CombatDecision.cs;../../vendor/Encoder/SpireHost.Driver.Combat/CombatReadiness.cs" />
+  </ItemGroup>
+</Project>
