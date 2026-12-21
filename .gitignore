@@ -1,8 +1,6 @@
-# Own repository (SpireMate fork)
-/spiremate/
 # Local toolchain, upstream clones and save backups
 /sdk/
-/external/
+/external/universal/
 /backup/
 # Weights, logs and build outputs
 *.pt
