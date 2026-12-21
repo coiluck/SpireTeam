@@ -1,0 +1,51 @@
+--- a/host/SpireHost.Driver.Rooms/Shop.cs
++++ b/host/SpireHost.Driver.Rooms/Shop.cs
+@@ -83,34 +83,13 @@
+         _context.FakeMerchant = false;
+         Decision d = _decision.Reset(DecisionKind.Shop, this, actingSeat: seat, context: _context);
+         List<MerchantEntry> entries = inventory.AllEntries;
+-        // The released policy has no item IDs for Blitz. Keep its unmodified decisions as an evaluation control.
+-        if (inventory.IsBlitzShop && System.Environment.GetEnvironmentVariable("SPIRE_BLITZ_SHOP") == "priority")
++        if (inventory.IsBlitzShop)
+         {
+-            int best = -1;
+-            int priority = -1;
+-            for (int i = 0; i < entries.Count && inventory.BlitzChoicesRemaining > 0; i++)
++            var best = SpireMate.BlitzShop.Choose(player, inventory, state.Tried);
++            if (best != null)
+             {
+-                if (entries[i] is not BlitzMerchantEntry item || item.IsCursed ||
+-                    !item.IsStocked || state.Tried.Contains(item)) continue;
+-                int score = item switch
+-                {
+-                    BlitzMerchantFullHealAndMaxHpEntry when player.Creature.CurrentHp * 2 < player.Creature.MaxHp => 6,
+-                    BlitzMerchantRelicEntry => 5,
+-                    BlitzMerchantCardUpgradeEntry or BlitzMerchantRandomCardUpgradesEntry => 4,
+-                    BlitzMerchantCardRemovalEntry => 3,
+-                    BlitzMerchantPotionsEntry when !player.HasOpenPotionSlots => -1,
+-                    _ => 1
+-                };
+-                if (score > priority)
+-                {
+-                    best = i;
+-                    priority = score;
+-                }
+-            }
+-            if (best >= 0)
+-            {
+-                state.Tried.Add(entries[best]);
+-                d.Add(Verb.ChooseOption, seat, GameRef.OfShopEntry(entries[best], best));
++                state.Tried.Add(best);
++                d.Add(Verb.ChooseOption, seat, GameRef.OfShopEntry(best, entries.IndexOf(best)));
+             }
+             else d.Add(Verb.Proceed, seat);
+             Apply(ctx, d, 0);
+@@ -204,7 +183,7 @@
+         if (entry is BlitzMerchantEntry item)
+         {
+             System.Console.Error.WriteLine($"[blitz] purchase {item.MerchantEntryType} ok={ok}");
+-            if (!ok && System.Environment.GetEnvironmentVariable("SPIRE_BLITZ_SHOP") == "priority") return;
++            if (!ok) return;
+         }
+         if (!ok)
+         {

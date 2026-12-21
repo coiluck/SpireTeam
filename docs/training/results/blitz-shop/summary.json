@@ -1,0 +1,71 @@
+{
+  "adaptive": {
+    "cancelled": 0,
+    "choices_left": {
+      "0": 414
+    },
+    "deaths": 49,
+    "decisions": 67457,
+    "games_with_deaths": 23,
+    "purchases": {
+      "CardEnchant": 175,
+      "CardRemoval": 140,
+      "CardRewardOfEachRarity": 2,
+      "CardRewards": 79,
+      "CardTransform": 29,
+      "CardUpgrade": 121,
+      "ColorlessCardReward": 3,
+      "EnchantedCardReward": 97,
+      "FullHealAndMaxHp": 6,
+      "Glam": 53,
+      "Potions": 58,
+      "PrismaticCardReward": 4,
+      "RandomUpgrades": 152,
+      "RareCardReward": 61,
+      "Relic": 161,
+      "TwoMoreChoices": 25,
+      "TwoRelics": 53,
+      "UpgradedCardReward": 72,
+      "UpgradedRareCard": 1
+    },
+    "wins": 39
+  },
+  "model": {
+    "cancelled": 0,
+    "choices_left": {
+      "0": 405
+    },
+    "deaths": 78,
+    "decisions": 68195,
+    "games_with_deaths": 32,
+    "purchases": {
+      "CardEnchant": 98,
+      "CardRemoval": 76,
+      "CardRewardOfEachRarity": 10,
+      "CardRewards": 93,
+      "CardTransform": 87,
+      "CardUpgrade": 82,
+      "ColorlessCardReward": 90,
+      "EnchantedCardReward": 100,
+      "FullHealAndMaxHp": 13,
+      "Glam": 4,
+      "Potions": 108,
+      "PrismaticCardReward": 44,
+      "RandomUpgrades": 90,
+      "RareCardReward": 55,
+      "Relic": 97,
+      "TwoMoreChoices": 7,
+      "TwoRelics": 9,
+      "UpgradedCardReward": 105,
+      "UpgradedRareCard": 54,
+      "UpgradedRareCardReward": 7
+    },
+    "wins": 36
+  },
+  "paired": {
+    "loss-loss": 6,
+    "loss-win": 6,
+    "win-loss": 3,
+    "win-win": 33
+  }
+}
