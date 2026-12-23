@@ -344,6 +344,7 @@ def check(args):
             before = json.loads(old[0].read_text("utf-8-sig"))
             if args.model:
                 require(journal["Model"] == before.get("Model", "Classic"), "Run model changed on resume")
+            require(journal.get("Picks", {}) == before.get("Picks", {}), "AI pick rules changed on resume")
             require(journal["Names"] == before["Names"] and
                     set(journal.get("AfterHumans", [])) == set(before.get("AfterHumans", [])) and
                     set(journal.get("Smart", [])) == set(before.get("Smart", [])),

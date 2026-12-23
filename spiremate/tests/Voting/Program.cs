@@ -11,6 +11,30 @@ var folder = Directory.CreateTempSubdirectory("SpireMateVotes-");
 string config = Path.Combine(folder.FullName, "settings.json");
 try
 {
+    var picks = new PickRules();
+    var rule = new PickRule { Name = "いつもの" };
+    rule.Cards["OUTRAGE"] = "lower";
+    rule.Relics["PHILOSOPHERS_STONE"] = "ban";
+    rule.Cards["UNKNOWN"] = "ban";
+    picks.Rules.Add(rule);
+    picks.Save(config);
+    var saved = PickRules.Load(config).Rules.Single();
+    Expect(saved.Id == rule.Id && saved.Name == rule.Name && saved.Cost("UNKNOWN", false) == PickRule.Ban,
+        "preserve preset and unknown IDs");
+    var duplicate = saved.Copy();
+    duplicate.Cards.Clear();
+    Expect(saved.Cost("OUTRAGE", false) == 1 && duplicate.Id != saved.Id, "independent copy");
+    float[] scores = [1.5f, 1, 5000];
+    PickRule.Apply(scores, i => i == 0 ? saved.Cost("OUTRAGE", false) : i == 1 ? 0 : saved.Cost("PHILOSOPHERS_STONE", true));
+    Expect(scores[1] == scores.Max() && float.IsNegativeInfinity(scores[2]), "prefer alternative over lower and banned");
+    float[] forced = [3, 5];
+    PickRule.Apply(forced, _ => PickRule.Ban);
+    Expect(forced.SequenceEqual(new float[] { 3, 5 }), "mandatory choice preserves order");
+    File.WriteAllText(config, "{");
+    var invalidRules = PickRules.Load(config);
+    Expect(invalidRules.Error != null && invalidRules.Rules.Count == 0 && File.ReadAllText(config) == "{", "broken file intact");
+    File.Delete(config);
+
     var settings = new VoteSettings(config);
     Expect(settings.RouteMode == VoteMode.FollowHost && !File.Exists(config), "initial default");
     settings.SelectRoute(VoteMode.Independent);

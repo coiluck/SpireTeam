@@ -139,7 +139,8 @@ internal sealed partial class Team
         var set = stack[^1].set;
         if (Godot.Time.GetTicksMsec() < waitRewardUntil ||
             set.Rewards.Any(reward => selecting.TryGetValue(reward, out var t) && !t.IsCompleted)) return true;
-        var index = set.Rewards.FindIndex(r => !r.SuccessfullySelected && !attempted.Contains(r));
+        var index = set.Rewards.FindIndex(r => !r.SuccessfullySelected && !attempted.Contains(r) &&
+            !(r is RelicReward rr && PickCost(rr.Relic) == PickRule.Ban));
         if (index < 0)
         {
             Send(new RewardSetSkippedMessage { setId = set.Id, location = Location });
@@ -197,7 +198,8 @@ internal sealed partial class Team
             d.Add(Verb.ChooseOption, Seat, GameRef.OfTreasureRelic(relics[i], i));
         LegalAction? pick = null;
         if (free.Length > 1 && !Query(d, out pick)) return true;
-        int? index = free.Length == 0 ? null : pick?.Source.Index ?? free.OrderByDescending(i => RelicScore(relics[i])).First();
+        int? index = free.All(i => PickCost(relics[i]) == PickRule.Ban) ? null :
+            pick?.Source.Index ?? free.OrderByDescending(i => RelicScore(relics[i]) - PickCost(relics[i])).First();
         wanted = index is { } chosen ? relics[chosen] : null;
         votedChest = room;
         votedRound = round;

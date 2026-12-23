@@ -89,15 +89,15 @@ internal sealed class Policy : IDisposable
     }
 
     // false = still thinking, true with row -1 = use the fallback rules.
-    internal bool TryChoose(Decision decision, int turn, ulong now, out int row)
-        => Evaluate(decision, turn, now, false, out row, out _);
+    internal bool TryChoose(Decision decision, int turn, ulong now, out int row, Func<int, int>? cost = null)
+        => Evaluate(decision, turn, now, false, out row, out _, cost);
 
     // The joint combat policy scores the unfiltered legal list first. The
     // caller may execute a different row or none, so never commit its argmax.
     internal bool TryScores(Decision decision, int turn, ulong now, out float[]? scores)
         => Evaluate(decision, turn, now, true, out _, out scores);
 
-    private bool Evaluate(Decision decision, int turn, ulong now, bool joint, out int row, out float[]? scores)
+    private bool Evaluate(Decision decision, int turn, ulong now, bool joint, out int row, out float[]? scores, Func<int, int>? cost = null)
     {
         row = -1;
         scores = null;
@@ -143,6 +143,7 @@ internal sealed class Policy : IDisposable
                     if (result.Length < count) throw new InvalidDataException("Incomplete policy output");
                     // The actor pads the final action dimension to multiples of eight.
                     if (result.Length > count) Array.Resize(ref result, count);
+                    if (cost != null) PickRule.Apply(result, cost);
                     row = Actor.Best(result);
                     if (!joint) previous = row;
                     scores = result;

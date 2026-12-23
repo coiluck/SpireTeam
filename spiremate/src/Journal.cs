@@ -72,7 +72,9 @@ internal static class Journal
     internal const byte Nick = 1, Adventure = 2, Battle = 3, Mode = 4, Timing = 5, Waiting = 6, ModelChoice = 7;
     internal record Note(uint Number, ulong Id, byte Kind, int Floor, int Turn, string Text);
     private sealed record Snapshot(Dictionary<ulong, string> Names, List<Note> Records,
-        ulong[]? AfterHumans = null, ulong[]? Smart = null, string? Model = null);
+        ulong[]? AfterHumans = null, ulong[]? Smart = null, string? Model = null, Dictionary<ulong, PickRule>? Picks = null);
+
+    internal static readonly Dictionary<ulong, PickRule> Picks = new();
     private static readonly Dictionary<ulong, string> names = new();
     // Host-edited lobby settings. Only clients register the notice receiver,
     // where these values are a read-only mirror for the inspector.
@@ -115,6 +117,7 @@ internal static class Journal
         history.Clear();
         names.Clear();
         timings.Clear();
+        Picks.Clear();
         waits.Clear();
         engines.Clear();
         backlog.Clear();
@@ -194,6 +197,7 @@ internal static class Journal
     {
         Bind(host);
         names.Remove(id);
+        Picks.Remove(id);
         if (TimingFor(id) != CombatTiming.Immediate) Publish(host, TimingNote(id, CombatTiming.Immediate));
         Publish(host, new Note(0, id, Nick, 0, 0, Name(id)));
     }
@@ -334,6 +338,7 @@ internal static class Journal
                 foreach (var seat in run.Players.Where(p => Lobby.IsBot(p.NetId)))
                 {
                     var id = seat.NetId;
+                    if (save.Picks?.GetValueOrDefault(id) is { Cards: not null, Relics: not null } rule) Picks[id] = rule;
                     if (save.AfterHumans?.Contains(id) == true) Accept(TimingNote(id, CombatTiming.AfterHumans));
                     else if (save.Smart?.Contains(id) == true) Accept(TimingNote(id, CombatTiming.Smart));
                 }
@@ -366,7 +371,7 @@ internal static class Journal
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             ulong[] WithTiming(CombatTiming timing) => timings.Where(p => p.Value == timing).Select(p => p.Key).Order().ToArray();
             var json = JsonSerializer.Serialize(new Snapshot(names, history.Values.ToList(),
-                WithTiming(CombatTiming.AfterHumans), WithTiming(CombatTiming.Smart), Model.ToString()));
+                WithTiming(CombatTiming.AfterHumans), WithTiming(CombatTiming.Smart), Model.ToString(), Picks));
             File.WriteAllText(file + ".tmp", json);
             File.Move(file + ".tmp", file, true);
             savedSequence = sequence;

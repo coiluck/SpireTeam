@@ -460,7 +460,95 @@ internal static class Lab
                     }
                     return;
                 }
+#if STS2_BETA
+                if (System.Environment.GetEnvironmentVariable("SPIREMATE_RULE_PROBE") == "1")
+                {
+                    if (System.Environment.GetEnvironmentVariable("SPIREMATE_TEST_FIXTURE") != "1")
+                        throw new Exception("Rule probe requires an isolated profile");
+                    if (Find<OptionButton>("MateRule1").ItemCount == 1)
+                    {
+                        var modal = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance!;
+                        if (modal.OpenModal == null)
+                            Find<Button>("EditPickRules").EmitSignal(BaseButton.SignalName.Pressed);
+                        var editor = (Control)modal.OpenModal!;
+                        void Click(string text) => editor.FindChildren("*", "Button", true, false)
+                            .OfType<Button>().First(b => b.Text == text).EmitSignal(BaseButton.SignalName.Pressed);
+                        var preview = (Control)editor.FindChild("RulePreview", true, false);
+                        void CheckEffect()
+                        {
+                            var item = editor.FindChildren("*", "Button", true, false).OfType<Button>()
+                                .First(b => b.Visible && b.TooltipText.EndsWith("クリックで効果を表示"));
+                            item.EmitSignal(BaseButton.SignalName.Pressed);
+                            var effect = ((RichTextLabel)preview.FindChild("RuleEffect", true, false)).Text;
+                            if (!preview.Visible || string.IsNullOrWhiteSpace(effect) || effect == "効果を読み込めませんでした"
+                                || effect.Contains("res://")) throw new Exception("Missing item effect: " + effect);
+                            Entry.Info($"LAB preview {item.Text}: {effect}");
+                        }
+                        var results = (ScrollContainer)editor.FindChild("RuleResults", true, false);
+                        var type = editor.FindChildren("*", "OptionButton", true, false).OfType<OptionButton>()
+                            .First(p => p.ItemCount == 3 && p.GetItemText(1) == "カード");
+                        if (!results.Visible)
+                        {
+                            Click("＋ 新規作成");
+                            if (preview.Visible) throw new Exception("Unexpected preview during naming");
+                            ((LineEdit)editor.FindChild("RuleName", true, false)).Text = "いつもの";
+                            Click("保存");
+                            type.Select(1);
+                            type.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+                            next = now + 500;
+                            return;
+                        }
+                        var scroll = results.GetVScrollBar();
+                        var canvas = results.GetChild<Control>(0);
+                        var catalog = ModelDb.AllCards.Where(c => c.ShouldShowInCardLibrary)
+                            .DistinctBy(c => c.Id.Entry).OrderBy(c => Caption.Title(c)).ToArray();
+                        if (scroll.MaxValue <= scroll.Page || canvas.GetChildCount() > 25)
+                            throw new Exception("Expected virtualized card list");
+                        results.ScrollVertical = (int)scroll.MaxValue;
+                        var last = canvas.GetChildren().OfType<HBoxContainer>().Where(row => row.Visible)
+                            .OrderBy(row => row.Position.Y).Last();
+                        if (last.GetChild<Button>(0).Text != Caption.Title(catalog.Last()))
+                            throw new Exception("Last card unreachable");
+                        last.GetChild<Button>(4).EmitSignal(BaseButton.SignalName.Pressed);
+                        var updated = PickRules.Load(PickRules.FileName).Rules.Single();
+                        if (!updated.Cards.TryGetValue(catalog.Last().Id.Entry, out var value) || value != "ban")
+                            throw new Exception("Wrong card after scrolling");
+                        last.GetChild<Button>(2).EmitSignal(BaseButton.SignalName.Pressed);
+                        results.ScrollVertical = 0;
+                        if (canvas.GetChildren().OfType<HBoxContainer>().First(row => row.Visible && row.Position.Y == 0)
+                            .GetChild<Button>(0).Text != Caption.Title(catalog.First()))
+                            throw new Exception("First card not restored");
+                        Entry.Info($"LAB virtual list {catalog.Length} cards, {canvas.GetChildCount() - 1} rows");
+                        CheckEffect();
+                        Click("控えめ");
+                        type.Select(2);
+                        type.EmitSignal(OptionButton.SignalName.ItemSelected, 2);
+                        CheckEffect();
+                        Click("禁止");
+                        Click("一覧に戻る");
+                        Click("＋ 新規作成");
+                        if (preview.Visible) throw new Exception("Previous preview visible during naming");
+                        Click("キャンセル");
+                        Click("＋ アイテムを追加");
+                        Click("一覧に戻る");
+                        if (Journal.Picks.ContainsKey(Lobby.BotId)) throw new Exception("Editor assigned a rule before lobby selection");
+                        Click("閉じる");
+                        next = now + 500;
+                        return;
+                    }
+                    var picker = Find<OptionButton>("MateRule1");
+                    picker.Select(1);
+                    picker.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+                    var saved = PickRules.Load(PickRules.FileName).Rules.Single();
+                    if (saved.Id != Journal.Picks[Lobby.BotId].Id || saved.Cards.Values.Single() != "lower" ||
+                        saved.Relics.Values.Single() != "ban") throw new Exception("Rule assignment failed");
+                    Entry.Info("LAB verified pick rule editor and assignment");
+                }
+#endif
                 var modelPicker = Find<OptionButton>("MateModel");
+#if STS2_BETA
+                if (!modelPicker.IsVisibleInTree()) Find<Button>("MateCommon").EmitSignal(BaseButton.SignalName.Pressed);
+#endif
                 if (modelPicker.Disabled || modelPicker.ItemCount != 2 || modelPicker.Selected != 0 || Journal.Model != RunModel.Classic)
                     throw new Exception("Expected editable default run model");
                 foreach (int index in new[] { 1, 0, (int)TimingProbe.Model })

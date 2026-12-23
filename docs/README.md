@@ -20,6 +20,8 @@ Slay the Spire 2（public-beta v0.115.0）を、友達とAIの仲間を入れて
 |---|---|
 | 遊び方、友達の準備、セーブ、困ったとき | [play.md](play.md) |
 | 目標、決めたこと、次にやること | [plan.md](plan.md) |
+| AIに取らせない品を設定する機能の実装計画 | [pick-rules.md](pick-rules.md) |
+| 敵を強化する取得物と味方を巻き込む効果 | [shared-costs.md](shared-costs.md) |
 | MODの変更点、ビルド、テスト | [mod.md](mod.md) |
 | モデルの評価と学習の記録 | [training/](training/README.md) |
 

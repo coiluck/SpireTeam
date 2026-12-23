@@ -127,14 +127,14 @@ internal sealed partial class Team
         if (prompt.Kind == "FromChooseARelicScreen")
         {
             var items = args.OfType<IReadOnlyList<RelicModel>>().First();
-            int best = Enumerable.Range(0, items.Count).OrderByDescending(i => RelicScore(items[i])).FirstOrDefault(-1);
+            int best = Enumerable.Range(0, items.Count).OrderByDescending(i => RelicScore(items[i]) - PickCost(items[i])).FirstOrDefault(-1);
             if (best >= 0) Note(T("选取遗物  ", "Pick relic  ") + Title(items[best]));
             return PlayerChoiceResult.FromIndex(best);
         }
         if (prompt.Kind == "FromChooseABundleScreen")
         {
             var packs = args.OfType<IReadOnlyList<IReadOnlyList<CardModel>>>().First();
-            int best = Enumerable.Range(0, packs.Count).OrderByDescending(i => packs[i].Sum(CardRank)).FirstOrDefault(-1);
+            int best = Enumerable.Range(0, packs.Count).OrderByDescending(i => packs[i].Sum(c => CardRank(c) - PickCost(c))).FirstOrDefault(-1);
             if (best >= 0) Note(T("选取卡包  ", "Choose bundle  ") + string.Join(" / ", packs[best].Select(c => Title(c))));
             return PlayerChoiceResult.FromIndex(best);
         }

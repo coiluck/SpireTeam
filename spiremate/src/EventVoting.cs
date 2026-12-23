@@ -177,7 +177,13 @@ internal sealed partial class Team
                 a.Source.Object == pick.Value.Source.Object))
             index = pick.Value.Source.Index;
         else
-            index = d.Actions.Select(a => a.Source.Index).OrderByDescending(i => options[i].Relic != null).First();
+            index = d.Actions.Select(a => a.Source.Index)
+#if STS2_BETA
+                .OrderByDescending(i => (options[i].Relic != null ? 1 : 0) - (ev.IsShared ? 0 : PickCost(options[i])))
+#else
+                .OrderByDescending(i => options[i].Relic != null)
+#endif
+                .First();
         return true;
     }
 

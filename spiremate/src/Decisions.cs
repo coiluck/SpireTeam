@@ -5,6 +5,9 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Rewards;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Entities.Merchant;
 using SpireHost.Driver;
 
 namespace SpireMate;
@@ -12,6 +15,24 @@ namespace SpireMate;
 internal sealed partial class Team
 {
     private int Seat => Run.GetPlayerSlotIndex(Bot);
+
+    private int PickCost(object? item)
+    {
+        if (!Journal.Picks.TryGetValue(Bot.NetId, out var rule)) return 0;
+        return item switch
+        {
+            CardModel c => rule.Cost(c.Id.Entry, false),
+            RelicModel r => rule.Cost(r.Id.Entry, true),
+            MerchantCardEntry card => PickCost(card.CreationResult?.Card),
+            MerchantRelicEntry relic => PickCost(relic.Model),
+            EventOption option => PickCost(option.Relic),
+            _ => 0
+        };
+    }
+
+    private static bool AddsToDeck(CardSelectContext ctx) =>
+        ctx.Kind == CardSelectKind.SimpleGridRewards ||
+        ctx.Kind == CardSelectKind.ChooseACard && !MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsInProgress;
 
     // Return false while the worker is evaluating an observation. The caller reconstructs
     // the choices each tick, so inference never owns a game object or blocks the main thread.
@@ -21,7 +42,10 @@ internal sealed partial class Team
         if (policy == null || d.Actions.Count == 0) return true;
         d.SealForTest(allowAbandon: false);
         var now = Godot.Time.GetTicksMsec();
-        if (!policy.TryChoose(d, -1, now, out int row))
+        bool acquisition = d.Kind is DecisionKind.CardReward or DecisionKind.Shop or DecisionKind.Treasure ||
+            d.Context is EventContext { IsShared: false } || d.Context is CardSelectContext ctx && AddsToDeck(ctx);
+        if (!policy.TryChoose(d, -1, now, out int row,
+            acquisition && Journal.Picks.ContainsKey(Bot.NetId) ? i => PickCost(d.Actions[i].Source.Object) : null))
         {
             nextThink = now + 75;
             return false;
@@ -66,8 +90,11 @@ internal sealed partial class Team
         else
         {
             var best = Enumerable.Range(0, cards.Count).OrderByDescending(i => CardRank(cards[i].Card)
-                - Bot.Deck.Cards.Count(c => c.Id == cards[i].Card.Id) * 8).First();
-            if (reward.CanSkip && CardRank(cards[best].Card) < 0)
+                - PickCost(cards[i].Card) - Bot.Deck.Cards.Count(c => c.Id == cards[i].Card.Id) * 8).First();
+            if (PickCost(cards[best].Card) == PickRule.Ban && shown.Count > 0 &&
+                d.Actions.Any(a => a.Verb == Verb.ChooseOption))
+                index = cards.Count + d.Actions.First(a => a.Verb == Verb.ChooseOption).Source.Index;
+            else if (reward.CanSkip && CardRank(cards[best].Card) - PickCost(cards[best].Card) < 0)
             {
                 var skip = shown.ToList().FindIndex(a => a.OptionId == "Skip");
                 if (skip >= 0) index = cards.Count + skip;

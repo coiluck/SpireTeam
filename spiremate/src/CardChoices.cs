@@ -76,6 +76,7 @@ internal sealed partial class Team
     {
         var ctx = prompt.Selection ??= Candidates(prompt);
         var options = ctx.Options;
+        int Cost(int i) => AddsToDeck(ctx) ? PickCost(options[i]) : 0;
         while (ctx.Picked.Count < ctx.MaxSelect)
         {
             var d = new Decision(DecisionKind.CardSelect, null, Seat, (int)ctx.Kind, ctx);
@@ -96,8 +97,8 @@ internal sealed partial class Team
                     || ctx.Prefs?.Prompt?.LocEntryKey is "TO_REMOVE" or "TO_DISCARD" or "TO_EXHAUST";
                 if (ctx.Picked.Count >= ctx.MinSelect && (ctx.Picked.Count > 0 || remove)) break;
                 index = Enumerable.Range(0, options.Count).Where(i => ctx.OptionPicked[i] == 0)
-                    .OrderByDescending(i => (remove ? -1 : 1) * CardRank(options[i])).FirstOrDefault(-1);
-                if (index < 0) break;
+                    .OrderByDescending(i => (remove ? -1 : 1) * CardRank(options[i]) - Cost(i)).FirstOrDefault(-1);
+                if (index < 0 || (ctx.Picked.Count >= ctx.MinSelect && Cost(index) == PickRule.Ban)) break;
             }
             ctx.Picked.Add(options[index]);
             ctx.PickedOrdinals.Add(index);

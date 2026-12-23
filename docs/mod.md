@@ -17,7 +17,7 @@
 
 ## ビルドと導入
 
-PowerShellで `SpireTeam` フォルダーから実行する。ビルドとオフラインテスト113件が走る。
+PowerShellで `SpireTeam` フォルダーから実行する。ビルドとオフラインテスト118件が走る。
 
 ```powershell
 wsl -d Ubuntu-22.04 -- bash scripts/phase5.sh

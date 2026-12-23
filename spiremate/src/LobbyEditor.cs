@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
@@ -57,10 +58,15 @@ internal static partial class LobbyUI
         var head = Ui.Row(content, 12);
         var count = Ui.Text(head, "", 19, Ui.White, true);
         count.CustomMinimumSize = new(215, 0);
-        var preferences = Ui.Row(head, 12);
+        var list = Ui.Column(content);
+        var preferences = Ui.Row(content, 12);
+        bool expanded = false;
+        Button common = null!;
         var modelPicker = ModelPicker(preferences, current, lobby);
         var lockVotes = VotePickers(preferences, () => current() == lobby && Lobby.CanEdit(lobby));
-        var list = Ui.Column(content);
+        var rules = PickRules.Load(PickRules.FileName);
+        bool Editable() => current() == lobby && Lobby.CanEdit(lobby);
+        Button editRules = null!;
         bool open = local;
         bool locked = false;
         string roster = "";
@@ -74,6 +80,12 @@ internal static partial class LobbyUI
         };
         bar.TreeExiting += () => { if (editing == lobby) { editing = null; commit = null; } };
 
+        void Edit(ulong? seat = null)
+        {
+            if (!Editable()) return;
+            var id = seat ?? lobby.Players.Where(p => Lobby.IsBot(p.id)).OrderBy(p => p.slotId).Select(p => p.id).FirstOrDefault();
+            RuleEditor.Open(bar, rules, Editable, () => Refresh(true), Journal.Picks.GetValueOrDefault(id));
+        }
         void Refresh(bool rebuild = false)
         {
             if (current() != lobby || lobby.Players.Count == 0 || !lobby.NetService.IsConnected) return;
@@ -84,16 +96,19 @@ internal static partial class LobbyUI
             bool full = lobby.Players.Count >= limit || bots.Length >= Lobby.Capacity;
             count.Text = L($"AI 队友  {bots.Length}    ·    队伍 {lobby.Players.Count}/{limit}",
                 $"AI  {bots.Length}    ·    Party {lobby.Players.Count}/{limit}");
-            preferences.Visible = bots.Length > 0;
+            preferences.Visible = expanded && open && bots.Length > 0 && !ready;
             modelPicker.Disabled = ready;
             if (modelPicker.Selected != (int)Journal.Model) modelPicker.Select((int)Journal.Model);
             lockVotes(ready);
             add!.Disabled = ready || full;
-            add.Text = full ? L("已满员", "Full") : L("＋ 添加搭子", "+ Add AI");
+            add.Text = full ? "満員" : "＋ AIを追加";
             fold!.Visible = bots.Length > 0;
             if (ready && !locked) open = false;
             list.Visible = open && bots.Length > 0;
-            fold.Text = list.Visible ? L("收起", "Close") : ready ? L("查看", "View") : L("管理搭子", "Manage");
+            editRules.Visible = bots.Length > 0 && !ready;
+            common.Visible = list.Visible && !ready;
+            common.Text = (expanded ? "▴ " : "▾ ") + "共通設定  ·  " + ModelTitle(Journal.Model);
+            fold.Text = list.Visible ? "閉じる" : ready ? "表示" : "AI設定";
             if (!rebuild && key == roster && locked == ready) return;
             locked = ready;
             roster = key;
@@ -158,7 +173,21 @@ internal static partial class LobbyUI
                     if (index is 0 or 1 or 2) Journal.SetTiming(lobby, id, (CombatTiming)index);
                     timing.Select((int)Journal.TimingFor(id));
                 };
-                var remove = Ui.Button(L("移除", "Remove"), () =>
+                var picker = RuleEditor.Picker(row, 190);
+                picker.Name = "MateRule" + number;
+                picker.Disabled = locked;
+                picker.AddItem("取得ルールなし");
+                foreach (var rule in rules.Rules) picker.AddItem(rule.Name);
+                picker.Select(rules.Rules.FindIndex(r => r.Id == Journal.Picks.GetValueOrDefault(id)?.Id) + 1);
+                picker.ItemSelected += i =>
+                {
+                    if (!Editable()) return;
+                    if (i == 0) Journal.Picks.Remove(id);
+                    else Journal.Picks[id] = rules.Rules[(int)i - 1];
+                };
+                var edit = Ui.Button("編集", () => Edit(id), 16).Into(row);
+                edit.Disabled = locked;
+                var remove = Ui.Button("外す", () =>
                 {
                     if (current() != lobby) return;
                     Lobby.Remove(lobby, id);
@@ -171,6 +200,12 @@ internal static partial class LobbyUI
             }
         }
 
+        common = Ui.Button("", () => { expanded = !expanded; Refresh(); }, 16).Into(content);
+        common.Alignment = HorizontalAlignment.Left;
+        content.MoveChild(common, preferences.GetIndex());
+        common.Name = "MateCommon";
+        editRules = Ui.Button("取得ルール", () => Edit(), 17).Into(head);
+        editRules.Name = "EditPickRules";
         add = Ui.Button("", () =>
         {
             if (current() != lobby || !Lobby.CanEdit(lobby)) return;

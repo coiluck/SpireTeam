@@ -7,6 +7,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/MapRouting.cs;../../src/EventVoting.cs;../../src/EventCompatibility.cs;../../src/VoteSettings.cs" />
+    <Compile Include="../../src/MapRouting.cs;../../src/EventVoting.cs;../../src/EventCompatibility.cs;../../src/VoteSettings.cs;../../src/PickRules.cs" />
   </ItemGroup>
 </Project>

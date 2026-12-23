@@ -94,7 +94,8 @@ internal sealed partial class Team
             d.Add(Verb.Proceed, Seat);
             if (!Query(d, out var pick)) return true;
             item = pick?.Verb == Verb.Proceed ? null : (pick?.Source.Object as MerchantEntry)
-                ?? d.Actions.Select(a => a.Source.Object).OfType<MerchantEntry>().OrderByDescending(Rank).FirstOrDefault();
+                ?? d.Actions.Select(a => a.Source.Object).OfType<MerchantEntry>().Where(e => PickCost(e) < PickRule.Ban)
+                    .OrderByDescending(e => Rank(e) - PickCost(e)).FirstOrDefault();
         }
 #if STS2_BETA
         if (item is BlitzMerchantEntry picked) tried.Add(picked);
