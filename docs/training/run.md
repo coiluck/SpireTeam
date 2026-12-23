@@ -1,10 +1,12 @@
 # 再実行の手順
 
-WindowsのPowerShellでこのフォルダから `wsl -d Ubuntu-22.04` を起動する。以下はそのBash内で実行する。ゲームのSteam設定やセーブには触れない。
+WindowsのPowerShellでリポジトリ直下から `wsl -d Ubuntu-22.04` を起動する。以下はそのBash内で実行する。ゲームのSteam設定やセーブには触れない。
 
 WSLの `~/spireteam/host` にはPhase 4までの差分が入っている。Phase 2や3を当時と同じ条件で測るには、[別の作業先](#別の作業先に再構築)を使う。
 
 ## Phase 1
+
+再開試験の保留上限は256ステップ。未完の区間では勝敗などの補助損失がマスクされるため、本学習には流用しない。
 
 ```bash
 root=$PWD
