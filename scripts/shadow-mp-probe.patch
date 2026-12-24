@@ -1,0 +1,154 @@
+--- a/SpireHost.Driver/RunDriver.cs
++++ b/SpireHost.Driver/RunDriver.cs
+@@ -486,6 +486,14 @@
+     /// <c>LoadIntoLatestMapCoord</c>), then populate public win-history counters from <c>MapPointHistory</c>.
+     /// Used by <c>SpireHost --shadow-serve</c>.
+     /// </summary>
++    private static SerializableRun? restoring;
++    private static bool RestoreInstead(RunManager __instance)
++    {
++        if (restoring == null) return true;
++        __instance.InitializeSavedRun(restoring);
++        return false;
++    }
++    private static bool installed;
+     private void StartSavedRun(EpisodeSpec spec, EpisodeResult result)
+     {
+         RunManager rm = RunManager.Instance;
+@@ -527,15 +535,22 @@
+ 
+         long tSetup = Stopwatch.GetTimestamp();
+         RunState run = RunState.FromSerializable(save);
+-        if (run.Players.Count != 1)
+-        {
+-            throw new EpisodeAbortException(AbortReason.StartFailed, "bad_save", $"Shadow save expects 1 player, got {run.Players.Count}.");
+-        }
++        var svc = new HeadlessHostNetService(run.Players[0].NetId);
+         result.Ascension = run.AscensionLevel;
+         result.Dread = run.GameMode == GameMode.Dread;
+         result.Character = run.Players[0].Character.Id.Entry;
+         rm.ForceDiscoveryOrderModifications = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+-        DriveStartTask(rm.SetUpSavedSingleplayer(run, save), "SetUpSavedSingleplayer");
++        svc.SetBufferMessages(true);
++        if (!installed)
++        {
++            new HarmonyLib.Harmony("p1.probe").Patch(
++                HarmonyLib.AccessTools.Method(typeof(RunManager), "InitializeNewRun"),
++                prefix: new HarmonyLib.HarmonyMethod(typeof(RunDriver), "RestoreInstead"));
++            installed = true;
++        }
++        restoring = save;
++        try { rm.SetUpTest(run, svc, disableCombatStateSync: false, shouldSave: false); }
++        finally { restoring = null; }
+         rm.ShouldSave = false;
+         result.RunSetUpMs = (Stopwatch.GetTimestamp() - tSetup) * 1000.0 / Stopwatch.Frequency;
+ 
+@@ -550,6 +565,7 @@
+         }
+ 
+         _ctx = new RunContext(_session, this, spec, _opt, run, seed);
++        _ctx.Mp = new MultiSeatRun(_ctx, svc);
+         DriverPatches.ResetIntentTracker();
+         DrawPileKnowledgePatches.ResetTransientState();
+         rm.RoomEntered += _roomEntered;
+@@ -707,7 +723,7 @@
+         hostService = new HeadlessHostNetService(players[0].NetId);                     // a fresh service per run: RunManager.CleanUp does not dispose every synchronizer
+         hostService.WireRoundTrip = _opt.WireRoundTrip;
+         hostService.SetBufferMessages(true);                                            // StartRunLobby.BeginRunLocally (:526); RunManager.Launch releases (:597)
+-        rm.SetUpTest(run, hostService, disableCombatStateSync: false, shouldSave: false);
++        rm.SetUpTest(run, hostService, disableCombatStateSync: false, shouldSave: true);
+         rm.GenerateRooms();
+         result.RunSetUpMs = (Stopwatch.GetTimestamp() - tSetup) * 1000.0 / Stopwatch.Frequency;
+ 
+--- a/SpireHost.Search/ShadowServe.cs
++++ b/SpireHost.Search/ShadowServe.cs
+@@ -1,3 +1,4 @@
++using System.Linq;
+ using System;
+ using System.Buffers.Binary;
+ using System.Collections.Generic;
+@@ -606,21 +607,21 @@
+         List<int> curActions = new();
+         int stepCount = 0;
+ 
+-        EpisodeSpec liveSpec = new EpisodeSpec { Characters = new[] { character }, Ascension = ascension, Seed = seed };
++        EpisodeSpec liveSpec = new EpisodeSpec { Characters = new[] { "IRONCLAD","SILENT","DEFECT","NECROBINDER" }.Take(a.GetInt("seats",2)).ToArray(), Ascension = ascension, Seed = seed };
+         EpisodeOptions liveOpt = new EpisodeOptions { AutoSingle = true, AutoGold = true, AllowAbandon = false, MaxPolicyDecisions = 80 };
+ 
+         void PollSaveStore()
+         {
+             HostSaveStore? store = SaveBootstrap.Store;
+             if (store == null) return;
+-            string? txt = store.ReadFile("saves/current_run.save") ?? store.ReadFile("profile1/saves/current_run.save");
++            string? txt = store.ReadFile("saves/current_run_mp.save") ?? store.ReadFile("profile1/saves/current_run_mp.save");
+             if (txt == null)
+             {
+                 foreach (string d in new[] { "saves", "profile1/saves", "" })
+                 {
+                     foreach (string f in store.GetFilesInDirectory(d))
+                     {
+-                        if (f.EndsWith("current_run.save", StringComparison.OrdinalIgnoreCase))
++                        if (f.EndsWith("current_run_mp.save", StringComparison.OrdinalIgnoreCase))
+                         {
+                             txt = store.ReadFile(string.IsNullOrEmpty(d) ? f : d + "/" + f);
+                             break;
+@@ -656,7 +657,7 @@
+                     samples.Add(("combat_t1", curSave, curActions.ToArray(), h, (int)decision.Kind, decision.Actions.Count, liveEnc.Payload.ToArray()));
+                     capturedCombatTurn1 = true;
+                 }
+-                else if (inFight && !capturedCombatMid && curActions.Count >= 3)
++                else if (inFight && !capturedCombatMid && curActions.Count == 1)
+                 {
+                     samples.Add(("combat_mid", curSave, curActions.ToArray(), h, (int)decision.Kind, decision.Actions.Count, liveEnc.Payload.ToArray()));
+                     capturedCombatMid = true;
+@@ -667,7 +668,7 @@
+                     capturedPostCombat = true;
+                 }
+             }
+-            int chosen = 0;
++            int chosen = decision.Kind == DecisionKind.Reward ? decision.Actions.Count - 1 : 0;
+             if (decision.Kind == DecisionKind.Combat)
+             {
+                 for (int i = 0; i < decision.Actions.Count; i++)
+@@ -681,6 +682,12 @@
+             }
+             if (curSave != null)
+             {
++                if (capturedCombatTurn1 && !capturedCombatMid && curActions.Count == 0)
++                {
++                    var first = decision.Actions[chosen];
++                    if (first.Verb != Verb.PlayCard) throw new InvalidOperationException("Expected a card");
++                    Console.Error.WriteLine($"first={first.Source.Card.Id.Entry} seat={first.Seat}");
++                }
+                 curActions.Add(chosen);
+             }
+             stepCount++;
+@@ -692,7 +699,9 @@
+         });
+ 
+         SnapshotTestObserver obs = new SnapshotTestObserver(PollSaveStore);
+-        session.RunEpisode(liveSpec, livePolicy, liveOpt, obs);
++        var result = session.RunEpisode(liveSpec, livePolicy, liveOpt, obs);
++        if (samples.Count == 0)
++            Console.Error.WriteLine($"steps={stepCount} {result.Outcome} {result.Abort?.Message}");
+ 
+         int passed = 0;
+         int refusalPassed = 0;
+@@ -711,7 +720,7 @@
+             EpisodeOptions so = new EpisodeOptions { AutoSingle = true, AutoGold = true, AllowAbandon = false, MaxPolicyDecisions = s.actions.Length + 8 };
+             session.RunEpisode(ss, verifyDriver, so, verifyDriver);
+             bool ok = verifyDriver.Status == "verified" && verifyDriver.HashMatch;
+-            Console.Error.WriteLine($"[shadow-selftest] {s.label}: status={verifyDriver.Status} hash_match={verifyDriver.HashMatch} replay={s.actions.Length} restore={verifyDriver.RestoreMs:0.1}ms detail={verifyDriver.Detail}");
++            Console.Error.WriteLine($"[shadow-selftest] {s.label}: status={verifyDriver.Status} hash_match={verifyDriver.HashMatch} replay={s.actions.Length} restore={verifyDriver.RestoreMs:F2}ms detail={verifyDriver.Detail}");
+             if (ok) passed++;
+ 
+             // Verify combat-only fair-play gates:
+@@ -767,7 +776,7 @@
+                 }
+             }
+         }
+-        bool allOk = samples.Count >= 2 && passed == samples.Count && refusalTotal >= 4 && refusalPassed == refusalTotal;
++        bool allOk = capturedCombatTurn1 && capturedCombatMid && passed == samples.Count && refusalTotal >= 4 && refusalPassed == refusalTotal;
+         string? dumpPath = a.Get("dump-samples");
+         if (!string.IsNullOrEmpty(dumpPath))
+         {
