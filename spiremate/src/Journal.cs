@@ -258,6 +258,9 @@ internal static class Journal
             {
                 if (__instance != service || !__instance.IsConnected || sender != __instance.HostNetId ||
                     message.Slot >= Lobby.Capacity) return;
+#if STS2_BETA
+                if (message.Kind == DamageForecast.Notice) { DamageForecast.Receive(message); return; }
+#endif
                 Accept(new Note(message.Sequence, Lobby.BotId + message.Slot, message.Kind,
                     message.Floor, message.Turn, message.Text));
             });

@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs;vendor/Encoder/**/*.cs;.work/neural/*.g.cs"/>
+    <Compile Include="forecast/Snap.cs;forecast/Request.cs" Condition="'$(Beta)'=='true'"/>
     <EmbeddedResource Include="engine/vocab/vocab.json" LogicalName="SpireMate.vocab.json"/>
     <Reference Include="sts2" HintPath="$(GameReference)" Private="false"/>
     <Reference Include="SpireMateBeta" Condition="'$(Beta)'!='true'" HintPath="bin/Beta/net9.0/SpireMateBeta.dll" Aliases="beta" Private="false"/>

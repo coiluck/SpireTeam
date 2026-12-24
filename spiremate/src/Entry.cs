@@ -85,6 +85,9 @@ public static class Entry
             tree = current;
             tree.ProcessFrame += Tick;
             tree.Root.TreeExiting += Team.Release;
+#if STS2_BETA
+            tree.Root.TreeExiting += DamageForecast.Close;
+#endif
             Info("Ready");
         }
     }
@@ -98,6 +101,9 @@ public static class Entry
             Inspector.ReadKey();
         }
         catch (Exception e) { Error(e); }
+#if STS2_BETA
+        DamageForecast.Tick(now);
+#endif
         if (now < next) return;
         next = now + 80;
         try

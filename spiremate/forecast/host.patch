@@ -1,0 +1,75 @@
+--- a/SpireHost.Driver.Combat/SpireHost.Driver.Combat.csproj
++++ b/SpireHost.Driver.Combat/SpireHost.Driver.Combat.csproj
+@@ -17,6 +17,7 @@
+   <ItemGroup>
+     <SpireHostRef Include="Core" />
+     <SpireHostRef Include="Driver" />
++    <InternalsVisibleTo Include="SpireHost.Replay" />
+   </ItemGroup>
+ 
+ </Project>
+--- a/SpireHost.Replay/McrCommands.cs
++++ b/SpireHost.Replay/McrCommands.cs
+@@ -127,6 +127,7 @@
+ 
+     public static int ReplayMcr(HostSession session, Args a)
+     {
++        if (a.Has("forecast")) return Forecast.Serve(session);
+         List<string> files = SelectFiles(a);
+         if (files.Count == 0)
+         {
+--- a/SpireHost.Replay/McrReplayer.cs
++++ b/SpireHost.Replay/McrReplayer.cs
+@@ -222,7 +222,7 @@
+ /// This is a combat-level tool like the H0 harness (DRIVER-API.md 9: "stays for ... the replay team"): it drives
+ /// the pump itself and does not run inside a RunDriver episode.
+ /// </summary>
+-public sealed class McrReplayer
++public sealed partial class McrReplayer
+ {
+     private readonly EnginePump _pump;
+ 
+@@ -303,6 +303,7 @@
+             rm.CombatStateSynchronizer.IsDisabled = true;
+             scope = new ReplayInterventions.Scope(rm);         // ChecksumTracker.IsEnabled = true + post-action checksum subscription
+             tracker = rm.ChecksumTracker;
++            if (Forecast.Input != null) tracker.IsEnabled = false;
+             onChecksum = OnChecksum;
+             tracker.ChecksumGenerated += onChecksum;
+             // (PreloadManager.LoadRunAssets / LoadActAssets / NRun.Create are presentation; not run headlessly)
+@@ -372,6 +373,11 @@
+             Wait(() => !rm.ActionExecutor.IsPaused, "executor unpaused");
+ 
+             _altered = false;
++            if (Forecast.Input != null)
++            {
++                Predict(rm, runState);
++                return _r;
++            }
+             InjectAll(rm, runState, replay);
+             if (_opt.AlterEventIndex >= 0 && !_altered)
+             {
+@@ -460,9 +466,9 @@
+         {
+             throw new ReplayStepException("error", $"modelIdHash {r.modelIdHash} != host {ModelIdSerializationCache.Hash}", null);
+         }
+-        if (r.version != "v0.113.0" || r.gitCommit != "16ac0fe3")
+-        {
+-            throw new ReplayStepException("error", $"replay from {r.version}/{r.gitCommit}, host is v0.113.0/16ac0fe3", null);
++        if (r.version != "v0.115.0" || r.gitCommit != "5b7e59a8")
++        {
++            throw new ReplayStepException("error", $"replay from {r.version}/{r.gitCommit}, host is v0.115.0/5b7e59a8", null);
+         }
+         if (!f.MapNode && (string.IsNullOrEmpty(f.Encounter) || f.Sidecar == null))
+         {
+--- a/SpireHost.Replay/SpireHost.Replay.csproj
++++ b/SpireHost.Replay/SpireHost.Replay.csproj
+@@ -16,6 +16,8 @@
+   <ItemGroup>
+     <SpireHostRef Include="Core" />
+     <SpireHostRef Include="Driver" />
++    <SpireHostRef Include="Obs"/>
++    <SpireHostRef Include="Driver.Combat"/>
+   </ItemGroup>
+ 
+ </Project>
