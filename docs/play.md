@@ -7,17 +7,21 @@
 | 人 | 必要なもの |
 |---|---|
 | ホスト | ゲーム v0.115.0、[改造版のMOD](mod.md#ビルドと導入) |
-| 友達 | ゲーム v0.115.0、公式版SpireMate 0.6.0 |
+| 友達 | ゲーム v0.115.0、ホストと同じSpireTeam版SpireMate |
 
 ブリッツとDreadは、参加者全員がそのモードを解放している必要がある。Dreadは全キャラでA10に勝利すると解放される。
 
 ### 友達の導入手順（Windows）
 
-1. [SpireMate v0.6.0](https://github.com/SupaNeko/SpireMate/releases/tag/v0.6.0) から `SpireMate-0.6.0-win64.zip` をダウンロードする。
+1. ホストから届いた[SpireTeamのリリース](https://github.com/coiluck/SpireTeam/releases)の「Assets」から `SpireTeam-P1-win64.zip` をダウンロードする。自動生成の「Source code」には導入用DLLが含まれない。
 2. Steamのライブラリで「Slay the Spire 2」を右クリックし、「管理」→「ローカルファイルを閲覧」を選ぶ。
 3. `SlayTheSpire2.exe` と同じ場所に `mods` フォルダーがなければ作る。
-4. ZIPを展開し、中の `SpireMate` フォルダーを丸ごと `mods` に入れる。配置先は `mods\SpireMate`。
+4. ゲームを閉じ、既存の `mods\SpireMate` があればゲーム外に退避する。ZIPを展開して `SpireMate` フォルダーを丸ごと `mods` に入れる。`mods\SpireMate\SpireMateBeta.dll` があることを確認する。
 5. ゲームを起動し、MODを有効にして再起動する。
+
+ゲストのPCにWSLやPythonの設定は不要。ホストには[予測用の環境](p1.md)が必要。公式版0.6.0のゲストには予測が表示されない。初戦は表示まで時間がかかる場合がある。
+
+Universalの戦闘中、敵のHPバーの斜線がAI全員で削る見込みのHPを示す。行動で予測は変わる。斜線がないときは計算中や予測できない場合もある。
 
 ## 始め方
 
