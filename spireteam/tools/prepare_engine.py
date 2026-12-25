@@ -11,9 +11,8 @@ from tempfile import TemporaryDirectory
 
 from pack_engine import ENGINE, ROOT, digest, sources
 
-URL = "https://github.com/YuuLuo/spirenet/releases/download/v2.1/"
-UNIVERSAL_URL = ("https://raw.githubusercontent.com/plebrother/spirenet-universal/"
-                 "e32322687cc969b0a8e936cfa22da56ff1fc947a/weights/")
+URL = ("https://raw.githubusercontent.com/plebrother/spirenet-universal/"
+       "e32322687cc969b0a8e936cfa22da56ff1fc947a/weights/")
 
 
 def prepare(folder: Path, offline: bool):
@@ -23,7 +22,7 @@ def prepare(folder: Path, offline: bool):
             if offline:
                 raise FileNotFoundError(destination)
             folder.mkdir(parents=True, exist_ok=True)
-            url = (UNIVERSAL_URL if role == "UNIVERSAL" else URL) + name
+            url = URL + name
             print(f"Downloading {role} from {url}", flush=True)
             with TemporaryDirectory(dir=folder) as tmp:
                 part = Path(tmp) / name

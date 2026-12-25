@@ -23,12 +23,13 @@ Thank you to **YuuLuo** for the work that made these AI teammates possible.
 - [SpireNet](https://github.com/YuuLuo/spirenet) © 2026 YuuLuo, MIT.
   Model definitions and preprocessing derive from
   [192d5c6](https://github.com/YuuLuo/spirenet/tree/192d5c650e8156481db515c67fc5fa182e6c7a13).
-  The six trained policies (including the Fool on the beta branch) come from the
-  [v2.1 release](https://github.com/YuuLuo/spirenet/releases/tag/v2.1).
+  The six trained policies of the
+  [v2.1 release](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) are not
+  shipped with SpireTeam. The team policy below is derived from them.
   Source weight digests are recorded in [engine/models.sha256](engine/models.sha256).
   See [vendor/LICENSE-SpireNet.txt](vendor/LICENSE-SpireNet.txt).
 - [SpireNet-Universal](https://github.com/plebrother/spirenet-universal/tree/e32322687cc969b0a8e936cfa22da56ff1fc947a)
-  © 2026 plebrother and YuuLuo, MIT. The optional team policy uses plebrother's
+  © 2026 plebrother and YuuLuo, MIT. The team policy uses plebrother's
   six-character checkpoint `UNIVERSAL-distill-u3734-291M-ema.pt`, fine-tuned
   and distilled from YuuLuo's SpireNet v2.1 weights.
   See [vendor/LICENSE-SpireNet-Universal.txt](vendor/LICENSE-SpireNet-Universal.txt).

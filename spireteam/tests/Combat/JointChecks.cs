@@ -51,8 +51,6 @@ internal static class JointChecks
         Team.StepTogether(100, a, b, c);
         expect(c.Sent.Single() is PlayCardAction && model.Calls == 4 && c.Wait == SmartWait.None,
             "ending human releases all seats at once");
-        expect(a.policy!.Calls == 0 && b.policy!.Calls == 0 && c.policy!.Calls == 0,
-            "joint combat never falls through to another seat's personal policy");
 
         a = new Team(smart: true);
         b = new Team(a, after: true);
@@ -127,7 +125,7 @@ internal static class JointChecks
         a.Resolve();
         model.Rank = _ => null;
         Team.StepTogether(500, b, a);
-        expect(b.Sent.Count == 1 && b.policy!.Calls == 0, "fallback is a legal AI action without loading a specialist");
+        expect(b.Sent.Count == 1, "fallback is a legal AI action");
 
         a = new Team();
         b = new Team(a);

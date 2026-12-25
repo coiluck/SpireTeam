@@ -35,51 +35,14 @@ internal sealed partial class Team
         // even if a human is mid-play and needs the bot to finish an effect.
         // Check on every decision so a human can undo while we are thinking.
         var cm = CombatManager.Instance;
-        if (((timing != CombatTiming.Immediate || joint != null) && cm.IsPaused) ||
+        if (cm.IsPaused ||
             (timing == CombatTiming.AfterHumans && HumanTurns.Read(Run, Manager, cm).Waiting))
         {
-            policy?.InvalidateCombatDecision();
             nextThink = now + 80;
             return;
         }
-        if (joint != null)
-        {
-            joint.Offer(this);
-            nextThink = now + 70;
-            return;
-        }
-        if (!PrepareSeat(cm, pcs)) return;
-        if (timing == CombatTiming.Smart)
-        {
-            SmartWait wait = SmartWait.None;
-            try
-            {
-                if (plays < PlayLimit) wait = SmartTiming.Read(cm, Manager, Bot, context, decision.Actions);
-                if (wait == SmartWait.Human &&
-                    !smartClock.Waiting(context.State, SmartClock.HumanPlays(cm, context.State), now))
-                    wait = SmartWait.None;
-            }
-            catch (Exception e)
-            {
-                wait = SmartWait.None;
-                // Optional timing must not strand this seat on a broken mod hook.
-                Entry.Info($"Turn {turn} skipping smart timing ({e.GetType().Name})");
-            }
-            Journal.ReportWait(this, wait);
-            if (wait != SmartWait.None)
-            {
-                policy?.InvalidateCombatDecision();
-                nextThink = now + 160;
-                return;
-            }
-        }
-        int row = -1;
-        if (plays < PlayLimit && policy != null && !policy.TryChoose(decision, turn, now, out row))
-        {
-            nextThink = now + 70;
-            return;
-        }
-        ExecuteSeat(pcs, row, now);
+        joint!.Offer(this);
+        nextThink = now + 70;
     }
 
     private bool PrepareSeat(CombatManager cm, PlayerCombatState pcs)
@@ -97,7 +60,7 @@ internal sealed partial class Team
         return true;
     }
 
-    // Both inference paths finish here with a fresh personal offer. In
+    // Joint inference finishes here with a fresh personal offer. In
     // particular the undo baseline must never include cards of other seats.
     private void ExecuteSeat(PlayerCombatState pcs, int row, ulong now)
     {

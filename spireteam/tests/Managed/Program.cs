@@ -18,7 +18,7 @@ foreach (var d in Directory.EnumerateDirectories(caseDir).Order())
 {
     string role = Path.GetFileName(d);
     if (args.Length > 0 && !args.Contains(role)) continue;
-    var actor = new Actor(".work/neural",role);
+    var actor = new Actor(".work/neural");
     double maxDiff = 0;
     var memory = new Observation.CycleMemory();
     string? sequence = null;

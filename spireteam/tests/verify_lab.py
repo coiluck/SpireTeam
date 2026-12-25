@@ -133,8 +133,7 @@ def verify_smart(args, host, logs, seats):
         delay = int(released[1]) - int(first[2])
         for log in logs.values():
             match(r"LAB timing status 智能配合 +· +等待真人出牌", log)
-        if args.model == "universal":
-            match(r"LAB joint at=\d+ humanPlays=0 actors=\d+ first=PlayCard human=True", host[:first.start()])
+        match(r"LAB joint at=\d+ humanPlays=0 actors=\d+ first=PlayCard human=True", host[:first.start()])
         if args.scenario == "wait":
             require(4980 <= delay <= 5500, f"Incorrect smart delay: {delay} ms")
             require("LAB smart " not in host[first.start():first.end()+released.start()], "Submitted during wait")
@@ -152,8 +151,7 @@ def verify_smart(args, host, logs, seats):
         else:
             match(r"LAB human boost FLANKING", next(log for log in logs.values() if "LAB human boost" in log))
             match(r"LAB smart \d+ PlayCardAction donorEnded=False .*flank=True", host[first.end():])
-            if args.model == "universal":
-                match(r"LAB joint at=\d+ humanPlays=1 ", host[first.end():])
+            match(r"LAB joint at=\d+ humanPlays=1 ", host[first.end():])
         print(f"Smart {args.scenario}, observed {delay} ms from waiting to release")
         return
     if args.scenario not in {"boost", "vuln", "combo", "miss", "plain", "priority", "retake"}:
@@ -289,9 +287,7 @@ def check(args):
                     f"{role} wrong or duplicate mod initialization: {loaded}")
         if role.startswith("client"):
             require("[SpireTeam] Controlling " not in log, f"{role} took control of an AI seat")
-            require("SpireNet ready:" not in log, f"{role} loaded a policy")
-        if args.model:
-            match(rf"LAB run model={args.model.title()}\b", log)
+            require("SpireNet ready" not in log, f"{role} loaded a policy")
         errors = re.findall(r"^.*(?:\[ERROR\]|\w+Exception:|Unidentified prompt|[Cc]hecksum mismatch|[Dd]ivergence detected|[Dd]esync detected).*", log, re.M)
         require(not errors, f"{role} errors: {errors[:2]}")
         goal = str(args.floors)
@@ -317,8 +313,6 @@ def check(args):
         require(len(seats) == args.mates and seats[0][1] == args.bot, "Wrong AI roster or character menu")
         for seat, character in seats:
             match(rf"Controlling {character} AI={seat}\b", host)
-            if character == "FOOL" and not args.fallback and args.model != "universal":
-                require("SpireNet ready: FOOL" in host, "Fool did not use its own policy")
     if args.humans > 1 and "load" not in logs:
         require("LAB bound loopback" in host, "Loopback binding not confirmed")
     if args.fallback:
@@ -328,13 +322,8 @@ def check(args):
     sidecar = list((args.logs / "profile-1").glob("**/SpireTeam/history/*.json"))
     require(len(sidecar) == 1, "Missing history snapshot")
     journal = json.loads(sidecar[0].read_text("utf-8-sig"))
-    if args.model:
-        require(journal["Model"] == args.model.title(), "Model missing from history")
-        models = set(re.findall(r"SpireNet ready: (\w+)", host))
-        require(all((m == "UNIVERSAL") == (args.model == "universal") for m in models),
-                f"Run mixed different policies: {models}")
-        if not args.fallback and args.floors >= 3 and not args.resume and args.scenario not in {"shortage", "empty", "split"}:
-            require(models, "Expected at least one policy evaluation")
+    if not args.fallback and args.floors >= 3 and not args.resume and args.scenario not in {"shortage", "empty", "split"}:
+        require("SpireNet ready" in host, "Expected at least one policy evaluation")
     if args.timing:
         verify_timing(args, host, logs, journal)
     entries = journal["Records"]
@@ -355,8 +344,6 @@ def check(args):
             old = list((args.resume / "profile-1").glob("**/SpireTeam/history/*.json"))
             require(len(old) == 1, "Missing original save history")
             before = json.loads(old[0].read_text("utf-8-sig"))
-            if args.model:
-                require(journal["Model"] == before.get("Model", "Classic"), "Run model changed on resume")
             require(journal.get("Picks", {}) == before.get("Picks", {}), "AI pick rules changed on resume")
             require(journal["Names"] == before["Names"] and
                     set(journal.get("AfterHumans", [])) == set(before.get("AfterHumans", [])) and
@@ -388,7 +375,6 @@ if __name__ == "__main__":
     parser.add_argument("--human")
     parser.add_argument("--blitz", action="store_true")
     parser.add_argument("--bot")
-    parser.add_argument("--model", choices=["classic", "universal"])
     parser.add_argument("--timing", choices=["now", "after", "mixed", "smart", "varied", "lateSmart"])
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--build")

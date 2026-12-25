@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Collections.Concurrent;
 using SpireTeam.Neural;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,19 +19,18 @@ internal sealed class Policy : IDisposable
     private sealed class Cache
     {
         private WeakReference<Actor>? model;
-        internal Actor Get(string directory, string name)
+        internal Actor Get(string directory)
         {
             lock (this)
             {
                 if (model != null && model.TryGetTarget(out var cached)) return cached;
-                var loaded = new Actor(directory, name);
+                var loaded = new Actor(directory);
                 model = new WeakReference<Actor>(loaded);
                 return loaded;
             }
         }
     }
-    private static readonly ConcurrentDictionary<string, Cache> networks = new();
-    private readonly string role;
+    private static readonly Cache network = new();
     private readonly Observation.CycleMemory memory = new();
     private readonly Task<(Actor Model, ObsEncoder Encoder)> loading;
     private readonly RunContext episode;
@@ -52,24 +50,21 @@ internal sealed class Policy : IDisposable
         Path.GetDirectoryName(typeof(Policy).Assembly.Location)
             ?? throw new DirectoryNotFoundException("Missing SpireTeam installation directory"), "models");
 
-    internal Policy(Team team, RunModel model)
+    internal Policy(Team team)
     {
-        role = model == RunModel.Universal ? "UNIVERSAL" : team.Bot.Character.Id.Entry;
         episode = new RunContext(team.Run, new EpisodeCounters());
         loading = Task.Run(Load);
     }
 
     private (Actor Model, ObsEncoder Encoder) Load()
     {
-        string directory = DirectoryPath;
-        var model = networks.GetOrAdd(Path.Combine(directory,role), _ => new Cache()).Get(directory, role);
+        var model = network.Get(DirectoryPath);
         using var resource = typeof(Policy).Assembly.GetManifestResourceStream("SpireTeam.vocab.json")
             ?? throw new InvalidDataException("Missing vocabulary");
         using var reader = new StreamReader(resource);
         var vocab = VocabSet.FromJson(CanonicalJson.Parse(reader.ReadToEnd()));
         if (vocab.Hash != model.VocabHash) throw new InvalidDataException("Incompatible vocabulary");
         var settings = EncoderOptions.FromResetFlags(model.Flags, 0, -1);
-        if (role != "UNIVERSAL") settings.KnownDrawPositions = false;
         return (model, new ObsEncoder(vocab, new Templates()) { CatalogHash = model.CatalogHash, Options = settings });
     }
 
@@ -153,7 +148,7 @@ internal sealed class Policy : IDisposable
                 // The human played while we were thinking. Re-observe, never use a stale row.
                 previous = -1;
             }
-            if (sequence == 0) Entry.Info($"SpireNet ready: {role}");
+            if (sequence == 0) Entry.Info("SpireNet ready");
             decision.Episode = episode;
             SpireAdvisor.Game.WinHistory.Fill(episode.Run, episode.Counters);
             var local = LocalContext.NetId;

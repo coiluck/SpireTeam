@@ -326,34 +326,27 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--models", type=Path, default=ENGINE/"models")
     p.add_argument("--out", type=Path, default=ROOT/".work"/"neural")
-    p.add_argument("--role", choices=("IRONCLAD", "SILENT", "DEFECT", "NECROBINDER", "REGENT", "FOOL", "UNIVERSAL"))
     args = p.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(2)
     torch.set_num_interop_threads(1)
-    common_layout = None
     with torch.inference_mode():
         for entry in (ENGINE/"models.sha256").read_text().splitlines():
             digest, name = entry.split()
             role = name.split("-")[0]
-            if args.role and args.role != role:
-                continue
             path = args.models/name
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise ValueError(f"Invalid weights for {role}")
             model = load_model(path, device=torch.device("cpu"), vocab_dir=ENGINE/"vocab")
             from layout import emit
-            shared = emit(model, args.out, role)
-            if common_layout is not None and shared != common_layout:
-                raise ValueError(f"Unexpected shared observation schema in {role}")
-            common_layout = shared
+            emit(model, args.out, role)
             jit = trace(model)
             cs, weights = generate(jit, role)
             target = args.out/(role + ".safetensors")
             # Use Universal's original training flags, without the additional
             # calculator flags enabled by the solo advisor.
-            flags = model.ckpt_reset_flags if role == "UNIVERSAL" else model.reset_flags
-            if role == "UNIVERSAL" and flags != 15131:
+            flags = model.ckpt_reset_flags
+            if flags != 15131:
                 raise ValueError("Unexpected Universal observation flags")
             meta = dict(format="SpireMate.1", role=role, source_sha256=digest, flags=flags,
                         vocab=model.vocab.hash, catalog=model.catalog.hash)

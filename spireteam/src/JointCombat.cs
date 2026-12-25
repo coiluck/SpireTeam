@@ -11,7 +11,7 @@ internal sealed partial class Team
 {
     private JointCombat? joint;
 
-    // One coordinator per Universal run, invoked on the main thread after
+    // One coordinator per run, invoked on the main thread after
     // pending selections, undo probes and each seat's timing gate. A human
     // may be the preferred *next* actor but can never supply a sent action.
     private sealed class JointCombat(Policy policy)

@@ -141,8 +141,8 @@ internal static class DamageForecast
     private static void Update(ulong now)
     {
         var rm = RunManager.Instance;
-        if (rm?.DebugOnlyGetState() is not { } run || rm.IsGameOver || Journal.Model != RunModel.Universal ||
-            !run.Players.Any(p => Lobby.IsBot(p.NetId)) || !rm.NetService.IsConnected ||
+        if (rm?.DebugOnlyGetState() is not { } run || rm.IsGameOver ||
+            !run.Players.Any(p => Lobby.IsBot(p.NetId)) || rm.NetService?.IsConnected != true ||
             run.Players.Any(p => Lobby.IsBot(p.NetId) && Journal.Engine(p.NetId) == "Fallback"))
         {
             if (worker != null || combat != null || received != null) Close();

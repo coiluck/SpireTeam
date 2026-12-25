@@ -20,8 +20,6 @@ namespace SpireTeam;
 internal static class TimingProbe
 {
     private static string? Scenario => CommandLineHelper.GetValue("scenario");
-    internal static RunModel Model => CommandLineHelper.GetValue("mate-model") == "universal" ? RunModel.Universal : RunModel.Classic;
-    internal static string ModelName => Model == RunModel.Universal ? "Universal" : "SpireNet";
     internal static CombatTiming Mode(ulong id) => CommandLineHelper.GetValue("mate-timing") switch
     {
         "after" => CombatTiming.AfterHumans,
@@ -52,8 +50,6 @@ internal static class TimingProbe
 
     internal static void Snapshot(RunState run)
     {
-        Entry.Info($"LAB run model={Journal.Model}");
-        if (Journal.Model != Model) throw new Exception("Model differs from the expected run model");
         foreach (var p in run.Players.Where(p => Lobby.IsBot(p.NetId)))
             Entry.Info($"LAB timing {p.NetId} mode={Journal.TimingFor(p.NetId)}");
     }
@@ -63,8 +59,6 @@ internal static class TimingProbe
     {
         var label = (Label)root.FindChild("MateTurnStatus", true, false);
         if (!label.IsVisibleInTree() || label.Text == previous) return;
-        var status = (Label)root.FindChild("MateModelStatus", true, false);
-        if (!status.Text.Contains(ModelName)) throw new Exception("Wrong model in inspector: " + status.Text);
         previous = label.Text;
         Entry.Info("LAB timing status " + previous);
     }
@@ -123,16 +117,6 @@ internal static class TimingProbe
         }
     }
 
-    [HarmonyPatch(typeof(Policy), "TryChoose")]
-    private static class Inference
-    {
-        static void Prefix(Decision decision)
-        {
-            if ((SmartProbe.Enabled || Scenario is "timing" or "tutor") && decision.Kind == DecisionKind.Combat)
-                Observe(RunManager.Instance.DebugOnlyGetState()!.Players[decision.ActingSeat], "policy");
-        }
-    }
-
     // Joint scoring happens before a human wait. A seat's decision becomes
     // executable only after masking and matching the chosen personal row.
     [HarmonyPatch(typeof(Team), "ExecuteSeat")]
@@ -140,7 +124,7 @@ internal static class TimingProbe
     {
         static void Prefix(Team __instance, int row)
         {
-            if (Model == RunModel.Universal && row >= 0) Observe(__instance.Bot, "policy");
+            if (row >= 0) Observe(__instance.Bot, "policy");
         }
     }
 

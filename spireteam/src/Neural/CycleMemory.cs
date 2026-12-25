@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using static SpireTeam.Neural.Layout_IRONCLAD;
+using static SpireTeam.Neural.Layout_UNIVERSAL;
 
 namespace SpireTeam.Neural;
 

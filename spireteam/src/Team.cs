@@ -71,15 +71,13 @@ internal sealed partial class Team
         active = state.Players.Where(p => Lobby.IsBot(p.NetId) && rm.RunLobby.PlayerIds.Contains(p.NetId))
             .Select(p => new Team(state, p, host)).ToArray();
         if (active.Length == 0) return active;
-        // Pin a single model family for combat, prompts and all room decisions.
         // Each seat keeps separate menu memory. Joint combat shares the same weights.
-        var model = Journal.Model;
-        var coordinator = model == RunModel.Universal ? new JointCombat(new Policy(active[0], model)) : null;
+        var coordinator = new JointCombat(new Policy(active[0]));
         var clock = new SmartClock();
         foreach (var team in active)
         {
-            Entry.Info($"Controlling {team.Bot.Character.Id.Entry} AI={team.Bot.NetId} humans={state.Players.Count - active.Length} routes={team.routeMode} sharedEvents={team.sharedEventMode} timing={team.timing} model={model}");
-            team.policy = new Policy(team, model);
+            Entry.Info($"Controlling {team.Bot.Character.Id.Entry} AI={team.Bot.NetId} humans={state.Players.Count - active.Length} routes={team.routeMode} sharedEvents={team.sharedEventMode} timing={team.timing}");
+            team.policy = new Policy(team);
             team.joint = coordinator;
             team.smartClock = clock;
         }

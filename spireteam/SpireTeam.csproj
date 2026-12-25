@@ -22,7 +22,7 @@
     <None Include="SpireTeam.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
   <Target Name="CheckActors" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('.work/neural/Net_FOOL.g.cs') Or !Exists('.work/neural/Net_UNIVERSAL.g.cs')" Text="Generate all seven actors with python tools/prepare_engine.py before building."/>
+    <Error Condition="!Exists('.work/neural/Net_UNIVERSAL.g.cs')" Text="Generate the actor with python tools/prepare_engine.py before building."/>
   </Target>
 </Project>
 

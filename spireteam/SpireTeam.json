@@ -2,7 +2,7 @@
   "id": "SpireTeam",
   "name": "SpireTeam",
   "author": "coiluck (based on SpireMate by SupaNeko)",
-  "description": "标准多人模式可添加 1–3 名离线 AI。房主为整局选择经典或 Universal 团队模型，每名 AI 可选先打、后打或智能配合。按 F8 查看状态与决策。支持 v0.115.0（含愚者）。\nAdd 1–3 offline AI teammates. Hosts choose Classic or Universal for the run and set each AI to Act now, After humans or Smart. Press F8 for decisions. Supports v0.115.0 (including the Fool).",
+  "description": "标准多人模式可添加 1–3 名离线 AI。每名 AI 可选先打、后打或智能配合。按 F8 查看状态与决策。支持 v0.115.0（含愚者）。\nAdd 1–3 offline AI teammates. Set each AI to Act now, After humans or Smart. Press F8 for decisions. Supports v0.115.0 (including the Fool).",
   "version": "0.6.0",
   "has_pck": false,
   "has_dll": true,

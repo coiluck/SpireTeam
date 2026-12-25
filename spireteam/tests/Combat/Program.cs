@@ -16,9 +16,9 @@ Team Ended(Action<Team>? setup = null)
 
 var t = Ended();
 t.Tick(80);
-Expect(t.Sent.Count == 1 && t.policy!.Calls == 1, "no changes");
+Expect(t.Sent.Count == 1 && t.policy.Calls == 1, "no changes");
 var gift = t.Give();
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
 t.Tick(80);
 Expect(t.Sent.Last() is UndoEndPlayerTurnAction { Turn: 1 } undo && undo.Owner == t.Bot &&
     t.UndoCount == 1 && t.policy.Calls == 1, "send only a synchronized undo before play");
@@ -65,7 +65,7 @@ Expect(t.UndoCount == 1, "same count and same card ID, new instance");
 t.Resolve();
 t.Tick(); t.Resolve();
 for (int i = 0; i < 8; i++) t.Tick();
-Expect(t.UndoCount == 1 && t.policy!.Calls == 2 && t.Sent.Count == 3, "respect decision to hold gift");
+Expect(t.UndoCount == 1 && t.policy.Calls == 2 && t.Sent.Count == 3, "respect decision to hold gift");
 t = Ended();
 t.Give().Enabled = false;
 t.Tick();
@@ -82,7 +82,7 @@ t.Phase.State.Enemies[0].Hittable = true;
 t.Tick();
 Expect(t.UndoCount == 1, "target becomes hittable");
 t = Ended();
-t.policy = null;
+t.policy.Rank = _ => null;
 var free = t.Give();
 t.Tick(); t.Resolve(); t.Tick();
 Expect(t.Sent.Last() is PlayCardAction fallback && fallback.Card == free, "fallback uses new card after undo");
@@ -90,7 +90,7 @@ Expect(t.Sent.Last() is PlayCardAction fallback && fallback.Card == free, "fallb
 t = Ended();
 var transient = t.Give();
 t.Tick(); t.Resolve();
-t.policy!.Busy = true;
+t.policy.Busy = true;
 t.Tick();
 Expect(t.Sent.Count == 2 && t.Notes.Last().Contains("撤销"), "no play before inference finishes");
 t.Pcs.Hand.Cards.Remove(transient);
@@ -144,7 +144,7 @@ t.Bot.CanUseOrRemovePotions = true;
 t.Tick();
 Expect(t.UndoCount == 1, "new usable potion");
 t.Resolve();
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.UsePotion);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.UsePotion);
 t.Tick();
 Expect(t.Sent.Last() is UsePotionAction use && use.Potion == t.Bot.PotionSlots[0] && use.Target == t.Bot.Creature,
     "potion can be used after synchronized undo");
@@ -159,12 +159,12 @@ t.Tick();
 Expect(t.UndoCount == 0, "Foul Potion does not reopen the turn");
 t = new Team();
 t.Bot.PotionSlots[0] = new PotionModel(t.Bot, "FOUL_POTION");
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.UsePotion);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.UsePotion);
 t.Tick();
 Expect(t.Sent.Single() is EndPlayerTurnAction, "a single seat cannot use Foul Potion");
 t = new Team();
 t.Bot.PotionSlots[0] = new PotionModel(t.Bot, "FOUL_POTION");
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.DiscardPotion);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.DiscardPotion);
 t.Tick();
 Expect(t.Sent.Single() is DiscardPotionGameAction, "Foul Potion can be discarded");
 t = new Team();
@@ -197,7 +197,7 @@ t = new Team();
 t.Phase.PlayersReadyToEndTurn.Add(t.Bot);
 t.Give();
 t.Tick();
-Expect(t.Sent.Count == 0 && t.policy!.Calls == 0, "never undo a forced end");
+Expect(t.Sent.Count == 0 && t.policy.Calls == 0, "never undo a forced end");
 t = Ended();
 var peer = new Team(t);
 peer.Tick(); peer.Resolve();
@@ -274,11 +274,11 @@ t = Ended();
 t.Phase.PlayersReadyToEndTurn.Clear();
 t.Pcs.TurnNumber++;
 t.Give();
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
 t.Tick();
 Expect(t.UndoCount == 0 && t.Sent.Last() is PlayCardAction, "normal turn begins without a phantom undo");
 t = new Team();
-t.policy!.Choose = actions => actions.FindIndex(a => a.Verb == Verb.PlayCard);
+t.policy.Choose = actions => actions.FindIndex(a => a.Verb == Verb.PlayCard);
 for (int i = 0; i < 55; i++)
 {
     t.Give();
@@ -307,7 +307,7 @@ t.FailSubmit = true;
 t.Tick();
 t.FailSubmit = false;
 t.Tick(); t.Give(); t.Tick();
-Expect(t.UndoCount == 0 && t.Notes.Count == 1 && t.policy!.Calls == 1, "failed undo is final, no retry or speculative play");
+Expect(t.UndoCount == 0 && t.Notes.Count == 1 && t.policy.Calls == 1, "failed undo is final, no retry or speculative play");
 
 foreach (string failure in new[] { "canceled", "ignored", "faulted" })
 {
@@ -317,7 +317,7 @@ foreach (string failure in new[] { "canceled", "ignored", "faulted" })
     t.Resolve(canceled: failure == "canceled", ignored: failure == "ignored", faulted: failure == "faulted");
     t.Tick(); t.Give(); t.Tick();
     Expect(t.Cm.IsPlayerReadyToEndTurn(t.Bot) && t.UndoCount == 1 && t.Sent.Count == 2 &&
-        t.Notes.Count == 1 && t.policy!.Calls == 1, failure + " undo stops without a false resume");
+        t.Notes.Count == 1 && t.policy.Calls == 1, failure + " undo stops without a false resume");
     t.Phase.PlayersReadyToEndTurn.Clear();
     t.Pcs.TurnNumber++;
     t.Tick();
@@ -334,7 +334,7 @@ t = new Team(after: true);
 var host = t.Run.Players[0];
 var guest = t.Run.Players[2];
 var first = t.Give();
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
 t.Tick();
 Expect(t.policy.Calls == 0 && t.Sent.Count == 0 && t.Notes.Count == 0, "wait before choosing anything");
 Expect(HumanTurns.Read(t.Run, t.Manager, t.Cm) == new HumanTurns(0, 2), "two humans initially active");
@@ -391,7 +391,7 @@ Expect(t.Sent.Last() is UsePotionAction, "potion still chosen by the model");
 
 t = new Team(after: true);
 t.Run.Players.RemoveAt(2);
-t.policy = null;
+t.policy.Rank = _ => null;
 t.Give();
 t.Tick();
 Expect(t.Sent.Count == 0, "late rule applies to local fallback too");
@@ -444,7 +444,7 @@ t.Phase.PlayersReadyToEndTurn.Remove(t.Run.Players[0]);
 t.Give(); t.Tick();
 Expect(t.UndoCount == 1, "late bot can still request a native undo on a gift");
 t.Resolve();
-t.policy!.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
+t.policy.Choose = a => a.FindIndex(x => x.Verb == Verb.PlayCard);
 t.Tick();
 Expect(t.Sent.Count == 2 && t.policy.Calls == 1, "a successful undo does not bypass a human who resumed");
 t.Phase.PlayersReadyToEndTurn.Add(t.Run.Players[0]);

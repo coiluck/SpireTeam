@@ -99,8 +99,6 @@ internal static partial class LobbyUI
             lobby.Players.Any(p => p.id == host.NetId && !p.isReady);
         var bar = Bar(screen);
         var row = Ui.Row(Ui.Panel(bar, "101B26F7", "8B7855", 12, 9), 12);
-        var model = Ui.Text(row, L("本局模型  ", "Run model  ") + ModelTitle(Journal.Model), 18, Ui.Teal);
-        model.Name = "MateLockedModel";
         var lockVotes = VotePickers(row, CanEdit);
         var timer = new Timer { WaitTime = 0.2, Autostart = true }.Into(bar);
         timer.Timeout += () => lockVotes(!CanEdit());

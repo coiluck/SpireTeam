@@ -14,32 +14,6 @@ internal static partial class LobbyUI
     private static StartRunLobby? editing;
     private static Action? commit;
 
-    private static string ModelTitle(RunModel model) => model == RunModel.Universal
-        ? L("团队 Universal", "Universal") : L("经典 SpireNet", "Classic");
-
-    private static OptionButton ModelPicker(Control row, Func<StartRunLobby?> current, StartRunLobby lobby)
-    {
-        Ui.Text(row, L("本局模型", "Run model"), 18);
-        var picker = new OptionButton
-        {
-            Name = "MateModel", CustomMinimumSize = new(193, 42),
-            TooltipText = L("全队共用，准备后锁定，续局沿用。\n经典 SpireNet 使用各职业的独立模型。\n团队 Universal 根据全队手牌和场面决定 AI 的行动顺序。",
-                "One model for all AI. Locked when ready and restored on resume.\nClassic uses a specialist for each character.\nUniversal uses the entire team's hands and board to coordinate AI actions.")
-        }.Into(row);
-        Ui.Style(picker, true, 18);
-        picker.GetPopup().AddThemeFontOverride("font", Ui.Font);
-        picker.GetPopup().AddThemeFontSizeOverride("font_size", 18);
-        picker.AddItem(ModelTitle(RunModel.Classic));
-        picker.AddItem(ModelTitle(RunModel.Universal));
-        picker.Select((int)Journal.Model);
-        picker.ItemSelected += index =>
-        {
-            if (current() == lobby && index is 0 or 1) Journal.SetModel(lobby, (RunModel)index);
-            picker.Select((int)Journal.Model);
-        };
-        return picker;
-    }
-
     [HarmonyPatch(typeof(StartRunLobby), nameof(StartRunLobby.SetReady))]
     private static class BeforeReady
     {
@@ -62,7 +36,6 @@ internal static partial class LobbyUI
         var preferences = Ui.Row(content, 12);
         bool expanded = false;
         Button common = null!;
-        var modelPicker = ModelPicker(preferences, current, lobby);
         var lockVotes = VotePickers(preferences, () => current() == lobby && Lobby.CanEdit(lobby));
         var rules = PickRules.Load(PickRules.FileName);
         bool Editable() => current() == lobby && Lobby.CanEdit(lobby);
@@ -98,8 +71,6 @@ internal static partial class LobbyUI
             count.Text = L($"AI 队友  {bots.Length}    ·    队伍 {lobby.Players.Count}/{limit}",
                 $"AI  {bots.Length}    ·    Party {lobby.Players.Count}/{limit}");
             preferences.Visible = expanded && open && bots.Length > 0 && !ready;
-            modelPicker.Disabled = ready;
-            if (modelPicker.Selected != (int)Journal.Model) modelPicker.Select((int)Journal.Model);
             lockVotes(ready);
             add!.Disabled = ready || full;
             add.Text = full ? "満員" : "＋ AIを追加";
@@ -108,7 +79,7 @@ internal static partial class LobbyUI
             list.Visible = open && bots.Length > 0;
             editRules.Visible = bots.Length > 0 && !ready;
             common.Visible = list.Visible && !ready;
-            common.Text = (expanded ? "▴ " : "▾ ") + "共通設定  ·  " + ModelTitle(Journal.Model);
+            common.Text = (expanded ? "▴ " : "▾ ") + "共通設定";
             fold.Text = list.Visible ? "閉じる" : ready ? "表示" : "AI設定";
             if (!rebuild && key == roster && locked == ready) return;
             locked = ready;

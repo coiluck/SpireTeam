@@ -6,7 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using static SpireTeam.Neural.Layout_IRONCLAD;
+using static SpireTeam.Neural.Layout_UNIVERSAL;
 
 namespace SpireTeam.Neural;
 
@@ -28,17 +28,7 @@ internal sealed partial class Observation
 
     internal Observation(byte[] frame, Actor net)
     {
-        (columns, structured, potionBan, rewardBan) = net.Role switch
-        {
-            "UNIVERSAL" => (Layout_UNIVERSAL.Columns, Layout_UNIVERSAL.Struct != 0, Layout_UNIVERSAL.PotionBan != 0, Layout_UNIVERSAL.RewardBan != 0),
-            "SILENT" => (Layout_SILENT.Columns, Layout_SILENT.Struct != 0, Layout_SILENT.PotionBan != 0, Layout_SILENT.RewardBan != 0),
-            "DEFECT" => (Layout_DEFECT.Columns, Layout_DEFECT.Struct != 0, Layout_DEFECT.PotionBan != 0, Layout_DEFECT.RewardBan != 0),
-            "NECROBINDER" => (Layout_NECROBINDER.Columns, Layout_NECROBINDER.Struct != 0, Layout_NECROBINDER.PotionBan != 0, Layout_NECROBINDER.RewardBan != 0),
-            "REGENT" => (Layout_REGENT.Columns, Layout_REGENT.Struct != 0, Layout_REGENT.PotionBan != 0, Layout_REGENT.RewardBan != 0),
-            "FOOL" => (Layout_FOOL.Columns, Layout_FOOL.Struct != 0, Layout_FOOL.PotionBan != 0, Layout_FOOL.RewardBan != 0),
-            "IRONCLAD" => (Layout_IRONCLAD.Columns, Layout_IRONCLAD.Struct != 0, Layout_IRONCLAD.PotionBan != 0, Layout_IRONCLAD.RewardBan != 0),
-            _ => throw new InvalidDataException("Unsupported policy layout " + net.Role)
-        };
+        (columns, structured, potionBan, rewardBan) = (Columns, Struct != 0, PotionBan != 0, RewardBan != 0);
         ReadOnlySpan<int> words = MemoryMarshal.Cast<byte,int>(frame);
         if (words.Length < 160 || frame.Length > 16*1024*1024 || words[0]!=1112494163 ||
             words[3]!=net.VocabHash || words[4]!=net.CatalogHash || words[7]!=frame.Length ||

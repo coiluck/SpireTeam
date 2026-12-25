@@ -365,10 +365,6 @@ internal static class Lab
             if (top is NMultiplayerLoadGameScreen load)
             {
                 if (load._runLobby == null || load._runLobby.Players.Count < load._runLobby.Run.Players.Count) return;
-                if (load.FindChild("MateModel", true, false) != null) throw new Exception("Editable model on resume");
-                if (role == "load" && (load.FindChild("MateLockedModel", true, false) is not Label label ||
-                    !label.IsVisibleInTree() || !label.Text.Contains(TimingProbe.ModelName)))
-                    throw new Exception("Incorrect locked model on resume");
                 Entry.Info($"LAB ready to load {load._runLobby.Players.Count} history={Journal.Lines.Count()} digest={LogDigest()}");
                 load._runLobby.SetReady(true);
                 started = true;
@@ -377,9 +373,6 @@ internal static class Lab
             if (top is MegaCrit.Sts2.Core.Nodes.Screens.CustomRun.NCustomRunLoadScreen resume)
             {
                 if (resume._lobby == null || resume._lobby.Players.Count < resume._lobby.Run.Players.Count) return;
-                if (role == "load" && (resume.FindChild("MateLockedModel", true, false) is not Label label ||
-                    !label.IsVisibleInTree() || !label.Text.Contains(TimingProbe.ModelName)))
-                    throw new Exception("Incorrect locked model on custom resume");
                 ViewerProbe.Snap("custom-load");
                 Entry.Info($"LAB ready to load {resume._lobby.Players.Count} history={Journal.Lines.Count()} digest={LogDigest()}");
                 resume._lobby.SetReady(true);
@@ -418,7 +411,7 @@ internal static class Lab
             int target = int.Parse(CommandLineHelper.GetValue("mates") ?? "1");
             int humans = int.Parse(CommandLineHelper.GetValue("humans") ?? (role == "local" ? "1" : "2"));
             bool guest = role.StartsWith("client", StringComparison.Ordinal);
-            if (guest && (select.FindChild("ToggleAI", true, false) != null || select.FindChild("MateModel", true, false) != null))
+            if (guest && select.FindChild("ToggleAI", true, false) != null)
                 throw new Exception("LAB guest can see AI management");
             NCharacterSelectButton Avatar(string id)
             {
@@ -564,18 +557,9 @@ internal static class Lab
                     Entry.Info("LAB verified pick rule editor and assignment");
                 }
 #endif
-                var modelPicker = Find<OptionButton>("MateModel");
 #if STS2_BETA
-                if (!modelPicker.IsVisibleInTree()) Find<Button>("MateCommon").EmitSignal(BaseButton.SignalName.Pressed);
+                if (!Find<OptionButton>("MateRouteMode").IsVisibleInTree()) Find<Button>("MateCommon").EmitSignal(BaseButton.SignalName.Pressed);
 #endif
-                if (modelPicker.Disabled || modelPicker.ItemCount != 2 || modelPicker.Selected != 0 || Journal.Model != RunModel.Classic)
-                    throw new Exception("Expected editable default run model");
-                foreach (int index in new[] { 1, 0, (int)TimingProbe.Model })
-                {
-                    modelPicker.Select(index);
-                    modelPicker.EmitSignal(OptionButton.SignalName.ItemSelected, index);
-                    if ((int)Journal.Model != index) throw new Exception("Failed to change run model in lobby");
-                }
                 for (int i = 0; i < target; i++)
                 {
                     var id = Lobby.BotId + (ulong)i;
@@ -616,14 +600,8 @@ internal static class Lab
             if (lobby.Players.Count(p => Lobby.IsBot(p.id)) != target) throw new Exception("LAB bad number of AI");
             if (lobby.Players.Single(p => p.id == Lobby.BotId).character != selected) return;
             if (Enumerable.Range(0, target).Any(i => Journal.Name(Lobby.BotId + (ulong)i) != TestName(i))) return;
-            if (Journal.Model != TimingProbe.Model) throw new Exception("Run model lost before ready");
             if (!guest)
             {
-                var picker = (OptionButton)select.FindChild("MateModel", true, false);
-                if (picker.Selected != (int)TimingProbe.Model || !picker.IsVisibleInTree() ||
-                    !new Rect2(Vector2.Zero, select.GetViewportRect().Size).Encloses(picker.GetGlobalRect()))
-                    throw new Exception("Run model picker unavailable after roster rebuild");
-                Entry.Info($"LAB model picker {picker.Text} rect={picker.GetGlobalRect()}");
                 for (int i = 0; i < target; i++)
                     TimingProbe.CheckPicker(select, i);
             }
@@ -633,8 +611,6 @@ internal static class Lab
             started = true;
             Entry.Info($"LAB ready {lobby.Players.Count}");
             lobby.SetReady(true);
-            Journal.SetModel(lobby, TimingProbe.Model == RunModel.Classic ? RunModel.Universal : RunModel.Classic);
-            if (Journal.Model != TimingProbe.Model) throw new Exception("Run model changed after ready");
             return;
         }
         if (Journey.Enabled && rm.IsGameOver)

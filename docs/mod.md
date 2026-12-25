@@ -1,6 +1,6 @@
 # MODの改造
 
-`spireteam/` は [SpireMate](https://github.com/SupaNeko/SpireMate) v0.6.0（d9cbf77）に改造を加え、名前をSpireTeamに変えたもの。モデルの重みは共通。既存の通知に予測表示用の種別を追加した。予測表示と悪臭ポーション換金後の購入同期には、ゲストも同じ改造版を使う。
+`spireteam/` は [SpireMate](https://github.com/SupaNeko/SpireMate) v0.6.0（d9cbf77）に改造を加え、名前をSpireTeamに変えたもの。モデルはSpireNet-Universalだけを使い、元のMODにあった職業別モデル（Classic）は外した。既存の通知に予測表示用の種別を追加した。予測表示と悪臭ポーション換金後の購入同期には、ゲストも同じ改造版を使う。Classicで始めたランは、再開するとUniversalで続く。
 
 MODのIDが違うため、公式版のSpireMateとは一緒に遊べない。元の著作権表示とライセンスは `LICENSE`、`NOTICE.md`、`vendor/` に残す。`spireteam/` の `README.md`、`docs/Play.md`、`docs/Testing.md` は元のSpireMate v0.6.0の文書で、名前や手順は更新していない。重みの形式名 `SpireMate.1` は、公式の重みファイルに書かれた値なので変えない。
 
@@ -38,7 +38,7 @@ PowerShellで `SpireTeam` フォルダーから実行する。ビルドとオフ
 wsl -d Ubuntu-22.04 -- bash scripts/phase5.sh
 ```
 
-ゲームを閉じてから、できた `spireteam/bin/Release/net9.0/SpireTeam.dll` をゲームの `mods\SpireTeam` に上書きする。`spireteam/dist/SpireTeam` にも同じDLLを置き、導入用の一式として保つ。
+ゲームを閉じてから、できた `spireteam/bin/Release/net9.0/SpireTeam.dll` をゲームの `mods\SpireTeam` に上書きする。重みは `models\UNIVERSAL.safetensors` の1つ。`spireteam/dist/SpireTeam` にも同じDLLを置き、導入用の一式として保つ。
 
 `python spireteam/tools/Package.py` を実行すると、配布用の `spireteam/dist/SpireTeam-0.6.0-win64.zip` ができる。
 
@@ -48,7 +48,7 @@ wsl -d Ubuntu-22.04 -- bash scripts/phase5.sh
 
 ```bash
 # 2人＋AI 2人で、カスタムを最後まで進める
-bash .work/lab.sh c-flight -Model universal -Human IRONCLAD -Scenario journey \
+bash .work/lab.sh c-flight -Human IRONCLAD -Scenario journey \
   -GameMode custom -Modifiers AllStar,Specialized,Hoarder,Flight,DEFECT,Terminal \
   -Mode host -WithClient -Mates 2 -Bot NECROBINDER -Timing smart -Seconds 2400 -Seed CUSTI
 ```

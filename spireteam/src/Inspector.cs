@@ -82,7 +82,6 @@ internal sealed partial class Inspector
         header.TooltipText = T("拖动标题栏移动窗口", "Drag the header to move");
         Ui.Text(header, "SpireTeam", 25, Ui.Gold);
         status = Ui.Text(header, "", 16, Ui.Muted, true);
-        status.Name = "MateModelStatus";
         if (Team.Running)
         {
             var rules = Ui.Button("取得方針", () => OpenRules(null), 17).Into(header);
@@ -257,7 +256,6 @@ internal sealed partial class Inspector
         {
             if (Journal.WaitingFor(p.NetId) == SmartWait.Human)
                 return prefix + T("等待真人出牌（最多 5 秒）", "Waiting for a human play (up to 5s)");
-            if (Journal.WaitingFor(p.NetId) == SmartWait.Ally) return prefix + T("等待 AI 辅助", "Waiting for AI support");
         }
         return prefix + T("正在思考", "Thinking");
     }
@@ -270,12 +268,11 @@ internal sealed partial class Inspector
         if (!window.Visible || now < refreshAt) return;
         refreshAt = now + 240;
         var p = bots[index];
-        var model = Journal.Model == RunModel.Universal ? "Universal" : T("经典 SpireNet", "Classic SpireNet");
         var engine = Journal.Engine(p.NetId) switch
         {
-            "SpireNet" => model, "Fallback" => model + T(" · 内置策略", " · Rules"), _ => model + T(" · 载入中", " · Loading")
+            "SpireNet" => "", "Fallback" => T("  ·  内置策略", "  ·  Rules"), _ => T("  ·  载入中", "  ·  Loading")
         };
-        status.Text = T($"第 {run.TotalFloor} 层  ·  ", $"Floor {run.TotalFloor}  ·  ") + engine;
+        status.Text = T($"第 {run.TotalFloor} 层", $"Floor {run.TotalFloor}") + engine;
         status.TooltipText = status.Text;
         timing.Text = TurnStatus(p);
         for (int i = 0; i < seats.Count; i++)

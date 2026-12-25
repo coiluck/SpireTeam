@@ -6,7 +6,6 @@ param(
     [ValidateSet("standard","blitz","dread","custom")] [string]$GameMode = "standard",
     [string[]]$Modifiers = @(),
     [ValidateSet("Standard","Blitz","Dread")] [string]$Base = "Standard",
-    [ValidateSet("classic","universal")] [string]$Model = "classic",
     [ValidateSet("now","after","mixed","smart","varied","lateSmart")] [string]$Timing = "now",
     [ValidateRange(1,3)] [int]$Mates = 1,
     [ValidateSet("IRONCLAD","SILENT","DEFECT","REGENT","NECROBINDER","FOOL")] [string]$Bot = "IRONCLAD",
@@ -25,7 +24,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Bot = $Bot.ToUpperInvariant()
-$Model = $Model.ToLowerInvariant()
 if ($Record) { $Capture = $true }
 $root = Split-Path -Parent $PSScriptRoot
 $lab = Join-Path $root ".work\$Lane"
@@ -105,7 +103,6 @@ function Start-LabGame([string]$role, [int]$id) {
     $params += "--base=$Base"
     if ($Human) { $params += "--human=$($Human.ToUpperInvariant())" }
     $params += "--mate-timing=$Timing"
-    $params += "--mate-model=$Model"
     if ($Capture -and $id -eq 1) {
         if ($WithClient) { throw 'Use one isolated game window for view captures.' }
         $env:SPIRETEAM_CAPTURE = $logs
@@ -159,7 +156,7 @@ Get-ChildItem "$logs\*.log" | ForEach-Object {
     Write-Output $_.Name
     Select-String -Path $_.FullName -Pattern 'SpireTeam|Exception|[Dd]esync|[Dd]ivergence' | Select-Object -Last 5 -ExpandProperty Line
 }
-$checks = @("$root\tests\verify_lab.py", $logs, $Scenario, $humans, $Mates, $Floors, '--build', $release.version, '--timing', $Timing, '--model', $Model)
+$checks = @("$root\tests\verify_lab.py", $logs, $Scenario, $humans, $Mates, $Floors, '--build', $release.version, '--timing', $Timing)
 if ($ExpectFallback) { $checks += '--fallback' }
 if ($ResumeProfile) { $checks += @('--resume', (Join-Path $root ".work\logs\$ResumeProfile")) }
 if ($Human) { $checks += @('--human', $Human.ToUpperInvariant()) }

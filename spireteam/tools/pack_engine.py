@@ -9,7 +9,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "engine"
 NEURAL = ROOT / ".work/neural"
-ROLES = {"IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL", "UNIVERSAL"}
+ROLES = {"UNIVERSAL"}
 
 
 def digest(path: Path) -> str:

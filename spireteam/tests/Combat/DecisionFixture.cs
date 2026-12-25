@@ -93,7 +93,17 @@ namespace SpireTeam
     internal sealed class Policy
     {
         public Func<List<LegalAction>, float[]?> Rank = a => a.Select(_ => 0f).ToArray();
-        public Func<List<LegalAction>, int> Choose = actions => actions.FindIndex(a => a.Verb == Verb.EndTurn);
+        public int Seat;
+        // Pick from the rows of one seat, or -1 for the fallback rules.
+        public Func<List<LegalAction>, int> Choose
+        {
+            set => Rank = rows =>
+            {
+                var own = rows.Where(a => a.Seat == Seat).ToList();
+                int pick = value(own);
+                return pick < 0 ? null : rows.Select(a => a == own[pick] ? 1f : 0f).ToArray();
+            };
+        }
         public bool Busy;
         public int Calls;
         public int Invalidations;
@@ -103,14 +113,6 @@ namespace SpireTeam
             if (!d.Sealed) throw new Exception("Unsealed joint decision");
             Calls++;
             scores = Busy ? null : Rank(d.Actions);
-            return !Busy;
-        }
-        public bool TryChoose(Decision d, int turn, ulong now, out int row)
-        {
-            if (!d.Sealed || d.Actions.Any(a => a.Seat != d.ActingSeat))
-                throw new Exception("Model queried with preview or another player's actions");
-            Calls++;
-            row = Choose(d.Actions);
             return !Busy;
         }
     }
@@ -125,7 +127,7 @@ namespace SpireTeam
         public ActionQueueSet.ActionQueue Queue => Manager.ActionQueueSet._actionQueues[Run.GetPlayerSlotIndex(Bot)];
         public List<string> Notes { get; } = new();
         public List<GameAction> Sent { get; } = new();
-        public Policy? policy = new();
+        public readonly Policy policy;
         private readonly CombatTiming timing;
         public SmartWait Wait;
         private ulong nextThink;
@@ -149,6 +151,8 @@ namespace SpireTeam
             }
             Bot = Run.Players[index];
             Journal.Modes[Bot.NetId] = timing;
+            policy = new() { Seat = index, Choose = actions => actions.FindIndex(a => a.Verb == Verb.EndTurn) };
+            joint = new(policy);
             if (peer != null) return;
             CombatManager.Instance = new CombatManager { _turnState = new(new(Run.Players)) };
             foreach (var p in Run.Players) Manager.ActionQueueSet._actionQueues.Add(new(p.NetId));
@@ -163,6 +167,11 @@ namespace SpireTeam
         }
         private ulong time;
         public void Tick(ulong elapsed = 500)
+        {
+            Think(elapsed);
+            joint!.Step([this], Manager, Run.Players[0].NetId, time);
+        }
+        private void Think(ulong elapsed)
         {
             time += elapsed;
             if (time < nextThink) return;
@@ -179,7 +188,7 @@ namespace SpireTeam
         }
         public static void StepTogether(ulong elapsed, params Team[] bots)
         {
-            foreach (var bot in bots) bot.Tick(elapsed);
+            foreach (var bot in bots) bot.Think(elapsed);
             var lead = bots[0];
             lead.joint!.Step(bots, lead.Manager, lead.Run.Players[0].NetId, lead.time);
         }

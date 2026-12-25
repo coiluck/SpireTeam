@@ -10,33 +10,19 @@ using System.Text.Json;
 namespace SpireTeam.Neural;
 
 // Each file is an uncompressed safetensors table with constant F32 tensors only.
-// Expected hashes are compiled in, and the role selects a known, compiled actor.
+// The expected hash is compiled in with the actor.
 internal sealed class Actor
 {
+    private const string Role = "UNIVERSAL";
     private readonly T[] weights;
-    private readonly Func<T[], T[], T> run;
     internal readonly int Flags, VocabHash, CatalogHash;
-    internal readonly string Role;
 
-    internal Actor(string directory, string role)
+    internal Actor(string directory)
     {
-        string checksum;
-        Role = role;
-        switch (role)
-        {
-            case "UNIVERSAL": run = Net_UNIVERSAL.Run; checksum = Net_UNIVERSAL.Sha256; break;
-            case "IRONCLAD": run = Net_IRONCLAD.Run; checksum = Net_IRONCLAD.Sha256; break;
-            case "SILENT": run = Net_SILENT.Run; checksum = Net_SILENT.Sha256; break;
-            case "DEFECT": run = Net_DEFECT.Run; checksum = Net_DEFECT.Sha256; break;
-            case "REGENT": run = Net_REGENT.Run; checksum = Net_REGENT.Sha256; break;
-            case "NECROBINDER": run = Net_NECROBINDER.Run; checksum = Net_NECROBINDER.Sha256; break;
-            case "FOOL": run = Net_FOOL.Run; checksum = Net_FOOL.Sha256; break;
-            default: throw new InvalidDataException("Unknown character " + role);
-        }
-        using var f = File.OpenRead(Path.Combine(directory, role+".safetensors"));
+        using var f = File.OpenRead(Path.Combine(directory, Role+".safetensors"));
         if (f.Length > 128*1024*1024 || !BitConverter.IsLittleEndian ||
-            !SHA256.HashData(f).AsSpan().SequenceEqual(Convert.FromHexString(checksum)))
-            throw new InvalidDataException("Invalid policy checksum " + role);
+            !SHA256.HashData(f).AsSpan().SequenceEqual(Convert.FromHexString(Net_UNIVERSAL.Sha256)))
+            throw new InvalidDataException("Invalid policy checksum " + Role);
         f.Position = 0;
         Span<byte> size = stackalloc byte[8];
         f.ReadExactly(size);
@@ -46,7 +32,7 @@ internal sealed class Actor
         f.ReadExactly(header);
         using var json = JsonDocument.Parse(header);
         var meta = json.RootElement.GetProperty("__metadata__");
-        if (meta.GetProperty("format").GetString() != "SpireMate.1" || meta.GetProperty("role").GetString() != role)
+        if (meta.GetProperty("format").GetString() != "SpireMate.1" || meta.GetProperty("role").GetString() != Role)
             throw new InvalidDataException("Wrong model type");
         Flags = int.Parse(meta.GetProperty("flags").GetString()!);
         VocabHash = int.Parse(meta.GetProperty("vocab").GetString()!);
@@ -75,7 +61,7 @@ internal sealed class Actor
     internal float[] Scores(T[] inputs, out long scratchBytes)
     {
         using var scope = new T.Scratch();
-        var scores = run(inputs, weights);
+        var scores = Net_UNIVERSAL.Run(inputs, weights);
         var result = new float[scores.Count];
         for (int i=0; i<result.Length; i++) result[i] = scores.At(i);
         scratchBytes = scope.Bytes;

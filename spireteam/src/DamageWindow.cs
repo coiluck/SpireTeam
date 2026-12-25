@@ -20,9 +20,9 @@ internal sealed class DamageWindow
     }
 
     private readonly Dictionary<Creature, Effects> targets = new(ReferenceEqualityComparer.Instance);
-    private int active, strength, vigor, poison, doom, zeroBonus;
-    private bool impaled, zeroCost;
-    internal bool HasAttack => targets.Count > 0;
+    private int strength, vigor, poison, doom, zeroBonus;
+    private bool zeroCost;
+    private bool HasAttack => targets.Count > 0;
 
     internal static DamageWindow Read(CombatState state, Player actor, IReadOnlyList<LegalAction> actions)
     {
@@ -44,16 +44,6 @@ internal sealed class DamageWindow
                 window.zeroCost = true;
         }
         if (!window.HasAttack) return window;
-        bool allVulnerable = true;
-        foreach (var e in window.targets.Values)
-        {
-            allVulnerable &= e.Vulnerable;
-            window.active = Math.Max(window.active,
-                e.Knockdown >= 3 ? SmartTiming.Triple :
-                e.Knockdown >= 2 || e.Flanking >= 2 ? SmartTiming.Double :
-                e.Repeat > 0 ? SmartTiming.Repeat : e.Vulnerable ? SmartTiming.Single : 0);
-        }
-        if (allVulnerable) window.active = Math.Max(window.active, SmartTiming.Area);
         foreach (var power in actor.Creature.Powers)
         {
             switch (power.Id.Entry)
@@ -70,7 +60,6 @@ internal sealed class DamageWindow
             foreach (var power in other.Creature.Powers)
                 if (power.Id.Entry == "UNDERWORLD_POWER") window.doom += power.Amount;
         }
-        if (window.doom > 0) window.active = Math.Max(window.active, SmartTiming.Doom);
         return window;
     }
 
@@ -91,14 +80,7 @@ internal sealed class DamageWindow
                 case "TAG_TEAM_POWER": repeat = Math.Max(repeat, power.Amount); break;
             }
         }
-        impaled |= SmartTiming.Impaled(enemy);
         targets.Add(enemy, new(vulnerable, flank, knockdown, repeat));
-    }
-
-    internal bool WorthWaitingFor(CardModel card)
-    {
-        if (card.Id.Entry == "ONE_FOR_ALL" && (!zeroCost || zeroBonus > 0)) return false;
-        return SmartTiming.Priority(card, impaled) > active;
     }
 
     internal bool ImprovedFrom(DamageWindow before)

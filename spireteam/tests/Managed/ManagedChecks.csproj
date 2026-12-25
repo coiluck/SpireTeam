@@ -9,6 +9,6 @@
     <Compile Include="../../src/Neural/*.cs;../../.work/neural/*.g.cs" />
   </ItemGroup>
   <Target Name="CheckWeights" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('../../.work/neural/Net_IRONCLAD.g.cs')" Text="Run tools/managed/export.py first."/>
+    <Error Condition="!Exists('../../.work/neural/Net_UNIVERSAL.g.cs')" Text="Run tools/managed/export.py first."/>
   </Target>
 </Project>
