@@ -84,7 +84,8 @@ internal static partial class LobbyUI
         {
             if (!Editable()) return;
             var id = seat ?? lobby.Players.Where(p => Lobby.IsBot(p.id)).OrderBy(p => p.slotId).Select(p => p.id).FirstOrDefault();
-            RuleEditor.Open(bar, rules, Editable, () => Refresh(true), Journal.Picks.GetValueOrDefault(id));
+            var last = Journal.Picks.GetValueOrDefault(id)?.Active?.LastOrDefault()?.Id;
+            RuleEditor.Open(bar, rules, Editable, () => Refresh(true), rules.Rules.FirstOrDefault(r => r.Id == last));
         }
         void Refresh(bool rebuild = false)
         {
@@ -173,18 +174,13 @@ internal static partial class LobbyUI
                     if (index is 0 or 1 or 2) Journal.SetTiming(lobby, id, (CombatTiming)index);
                     timing.Select((int)Journal.TimingFor(id));
                 };
-                var picker = RuleEditor.Picker(row, 190);
-                picker.Name = "MateRule" + number;
-                picker.Disabled = locked;
-                picker.AddItem("取得ルールなし");
-                foreach (var rule in rules.Rules) picker.AddItem(rule.Name);
-                picker.Select(rules.Rules.FindIndex(r => r.Id == Journal.Picks.GetValueOrDefault(id)?.Id) + 1);
-                picker.ItemSelected += i =>
+                var selection = Journal.Picks.GetValueOrDefault(id) ?? new PickRule();
+                var picker = RuleEditor.Presets(row, rules.Rules, () => [selection], Editable, () =>
                 {
-                    if (!Editable()) return;
-                    if (i == 0) Journal.Picks.Remove(id);
-                    else Journal.Picks[id] = rules.Rules[(int)i - 1];
-                };
+                    if (selection.Active is { Count: > 0 }) Journal.Picks[id] = selection;
+                    else Journal.Picks.Remove(id);
+                });
+                picker.Name = "MateRule" + number;
                 var edit = Ui.Button("編集", () => Edit(id), 16).Into(row);
                 edit.Disabled = locked;
                 var remove = Ui.Button("外す", () =>

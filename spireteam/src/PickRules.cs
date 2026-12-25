@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SpireTeam;
 
@@ -15,11 +16,78 @@ internal sealed class PickRule
 
     internal PickRule Copy() => new() { Name = Name, Cards = new(Cards), Relics = new(Relics) };
 
-    internal const int Ban = 1000;
-    internal int Cost(string id, bool relic) => (relic ? Relics : Cards).GetValueOrDefault(id) switch
+    // Cards and Relics on a seat are its manual adjustments, independent of presets.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PickRule>? Active { get; set; }
+
+    internal bool IsEnabled(string id) => Active?.Any(r => r.Id == id) == true;
+
+    internal void Enable(PickRule preset)
     {
-        "ban" => Ban, "lower" => 1, _ => 0
-    };
+        if (!IsEnabled(preset.Id)) (Active ??= new()).Add(preset);
+    }
+
+    internal void Disable(string id) => Active?.RemoveAll(r => r.Id == id);
+
+    internal void SetItem(string id, bool relic, string value)
+    {
+        var map = relic ? Relics : Cards;
+        if (value == "") map.Remove(id);
+        else map[id] = value;
+    }
+
+    // Previous saves stored only the last owner of each item.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? EnabledIds { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Owners { get; set; }
+
+    internal PickRule Restore(List<PickRule> presets)
+    {
+        if (Active != null) return this;
+        var seat = new PickRule { Active = new() };
+        if (EnabledIds == null)
+        {
+            if (presets.Any(r => r.Id == Id)) seat.Enable(this);
+            else return this;
+            return seat;
+        }
+        foreach (var id in EnabledIds)
+        {
+            var cards = Cards.Where(p => Owners?.GetValueOrDefault("C" + p.Key) == id).ToDictionary();
+            var relics = Relics.Where(p => Owners?.GetValueOrDefault("R" + p.Key) == id).ToDictionary();
+            var match = presets.Find(r => r.Id == id);
+            if (match == null && cards.Count + relics.Count > 0)
+            {
+                var matches = presets.Where(r => r.Cards.Count == cards.Count && r.Relics.Count == relics.Count &&
+                    !cards.Except(r.Cards).Any() && !relics.Except(r.Relics).Any()).ToArray();
+                if (matches.Length == 1) match = matches[0];
+            }
+            seat.Enable(match ?? new PickRule { Id = id, Name = "旧ルール", Cards = cards, Relics = relics });
+        }
+        foreach (var (key, value) in Cards)
+            if (Owners?.ContainsKey("C" + key) != true) seat.Cards[key] = value;
+        foreach (var (key, value) in Relics)
+            if (Owners?.ContainsKey("R" + key) != true) seat.Relics[key] = value;
+        return seat;
+    }
+
+    internal const int Ban = 1000;
+    internal int Cost(string id, bool relic)
+    {
+        int total = (relic ? Relics : Cards).GetValueOrDefault(id) switch
+        {
+            "ban" => Ban, "lower" => 1, "prefer" => -1, "strong" => -3, _ => 0
+        };
+        if (Active == null || total == Ban) return total;
+        foreach (var rule in Active)
+        {
+            int cost = rule.Cost(id, relic);
+            if (cost == Ban) return Ban;
+            total += cost;
+        }
+        return total;
+    }
 
     internal static void Apply(float[] scores, Func<int, int> cost)
     {

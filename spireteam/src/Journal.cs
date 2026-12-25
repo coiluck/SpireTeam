@@ -331,10 +331,11 @@ internal static class Journal
                 // v0.5.1 and earlier saves used the character-specific models.
                 Model = save.Model == "Universal" ? RunModel.Universal : RunModel.Classic;
                 foreach (var (id, name) in save.Names) Accept(new Note(0, id, Nick, 0, 0, name));
+                var presets = PickRules.Load(PickRules.FileName).Rules;
                 foreach (var seat in run.Players.Where(p => Lobby.IsBot(p.NetId)))
                 {
                     var id = seat.NetId;
-                    if (save.Picks?.GetValueOrDefault(id) is { Cards: not null, Relics: not null } rule) Picks[id] = rule;
+                    if (save.Picks?.GetValueOrDefault(id) is { Cards: not null, Relics: not null } rule) Picks[id] = rule.Restore(presets);
                     if (save.AfterHumans?.Contains(id) == true) Accept(TimingNote(id, CombatTiming.AfterHumans));
                     else if (save.Smart?.Contains(id) == true) Accept(TimingNote(id, CombatTiming.Smart));
                 }
@@ -359,9 +360,11 @@ internal static class Journal
         }
     }
 
-    internal static void Checkpoint()
+    internal static void Checkpoint() => Checkpoint(false);
+
+    internal static void Checkpoint(bool force)
     {
-        if (file == null || savedSequence == sequence) return;
+        if (file == null || (!force && savedSequence == sequence)) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);

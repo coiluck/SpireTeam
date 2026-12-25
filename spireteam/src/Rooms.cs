@@ -147,6 +147,13 @@ internal sealed partial class Team
             return true;
         }
         var reward = set.Rewards[index];
+        if (reward is CardReward)
+        {
+            var map = Manager.MapSelectionSynchronizer;
+            if (Humans.Any(p => Manager.RewardsSetSynchronizer.GetRewardStateForPlayer(p).rewardsStack.Count > 0 &&
+                (map._acceptingVotesFromSource != Run.MapLocation ||
+                 map.GetVote(p)?.mapGenerationCount != map.MapGenerationCount))) return true;
+        }
         attempted.Add(reward);
         waitRewardUntil = Godot.Time.GetTicksMsec() + 500;
         Entry.Info($"Reward {reward.GetType().Name}");

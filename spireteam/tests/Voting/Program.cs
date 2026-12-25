@@ -16,6 +16,8 @@ try
     rule.Cards["OUTRAGE"] = "lower";
     rule.Relics["PHILOSOPHERS_STONE"] = "ban";
     rule.Cards["UNKNOWN"] = "ban";
+    rule.Cards["DOOM"] = "prefer";
+    rule.Cards["HANG"] = "strong";
     picks.Rules.Add(rule);
     picks.Save(config);
     var saved = PickRules.Load(config).Rules.Single();
@@ -24,6 +26,47 @@ try
     var duplicate = saved.Copy();
     duplicate.Cards.Clear();
     Expect(saved.Cost("OUTRAGE", false) == 1 && duplicate.Id != saved.Id, "independent copy");
+    var other = saved.Copy();
+    other.Cards.Remove("DOOM");
+    var resumed = JsonSerializer.Deserialize<PickRule>(JsonSerializer.Serialize(other))!;
+    Expect(resumed.Cost("DOOM", false) == 0 && saved.Cost("DOOM", false) == -1 &&
+        resumed.Cost("HANG", false) == -3, "independent run settings survive serialization");
+    var combined = new PickRule();
+    var hang = new PickRule { Name = "絞首積極的" };
+    hang.Cards["HANG"] = "strong";
+    var doom = new PickRule { Name = "破滅優先" };
+    doom.Cards["DOOM"] = "prefer";
+    var common = new PickRule { Name = "マルチ用コモンルール" };
+    common.Cards["X"] = doom.Cards["X"] = "lower";
+    common.Relics["R"] = "ban";
+    doom.Relics["R"] = "strong";
+    combined.Enable(common);
+    combined.Enable(doom);
+    combined.Enable(hang);
+    combined.Enable(hang);
+    Expect(combined.Active?.Count == 3 && combined.Cost("HANG", false) == -3 &&
+        combined.Cost("DOOM", false) == -1, "three independent rules without duplicate application");
+    Expect(combined.Cost("X", false) == 2 && combined.Cost("R", true) == PickRule.Ban, "sum lower, preserve ban");
+    combined = JsonSerializer.Deserialize<PickRule>(JsonSerializer.Serialize(combined))!;
+    combined.SetItem("X", false, "prefer");
+    Expect(combined.Cost("X", false) == 1, "manual adjustment adds to saved presets");
+    combined.Disable(common.Id);
+    Expect(combined.Cost("X", false) == 0 && combined.Cost("R", true) == -3 &&
+        combined.Cost("HANG", false) == -3, "only remove disabled contribution");
+    combined.SetItem("X", false, "");
+    Expect(combined.Cost("X", false) == 1, "clearing manual adjustment retains preset");
+    combined.Enable(common);
+    Expect(combined.Cost("R", true) == PickRule.Ban && combined.Cost("X", false) == 2,
+        "order independent");
+    var legacy = new PickRule { EnabledIds = ["old", common.Id], Owners = new() { ["CHANG"] = "old" } };
+    legacy.Cards["HANG"] = "strong";
+    var restoredPicks = legacy.Restore([common, doom, hang]);
+    restoredPicks.Enable(hang);
+    Expect(restoredPicks.Active?.Count == 2 && restoredPicks.Cost("HANG", false) == -3,
+        "match a renamed legacy rule once by content");
+    float[] preferred = [0, 0, 4];
+    PickRule.Apply(preferred, i => saved.Cost(i == 0 ? "DOOM" : i == 1 ? "HANG" : "OTHER", false));
+    Expect(preferred.SequenceEqual(new float[] { 1, 3, 4 }), "positive biases do not force acquisition");
     float[] scores = [1.5f, 1, 5000];
     PickRule.Apply(scores, i => i == 0 ? saved.Cost("OUTRAGE", false) : i == 1 ? 0 : saved.Cost("PHILOSOPHERS_STONE", true));
     Expect(scores[1] == scores.Max() && float.IsNegativeInfinity(scores[2]), "prefer alternative over lower and banned");

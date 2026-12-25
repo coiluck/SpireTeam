@@ -227,6 +227,9 @@ internal static class Lab
     }
 
     static ulong next;
+#if STS2_BETA
+    static bool checkedRunRules;
+#endif
     static AbstractRoom? entered;
     static AbstractRoom? checkedAwards;
     static AbstractRoom? done;
@@ -471,7 +474,7 @@ internal static class Lab
                 {
                     if (System.Environment.GetEnvironmentVariable("SPIRETEAM_TEST_FIXTURE") != "1")
                         throw new Exception("Rule probe requires an isolated profile");
-                    if (Find<OptionButton>("MateRule1").ItemCount == 1)
+                    if (Find<MenuButton>("MateRule1").GetPopup().ItemCount == 0)
                     {
                         var modal = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance!;
                         if (modal.OpenModal == null)
@@ -537,17 +540,27 @@ internal static class Lab
                         Click("キャンセル");
                         Click("＋ アイテムを追加");
                         Click("一覧に戻る");
+                        Click("＋ 新規作成");
+                        ((LineEdit)editor.FindChild("RuleName", true, false)).Text = "追加";
+                        Click("保存");
+                        type.Select(1);
+                        type.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+                        Click("優先");
                         if (Journal.Picks.ContainsKey(Lobby.BotId)) throw new Exception("Editor assigned a rule before lobby selection");
                         Click("閉じる");
                         next = now + 500;
                         return;
                     }
-                    var picker = Find<OptionButton>("MateRule1");
-                    picker.Select(1);
-                    picker.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
-                    var saved = PickRules.Load(PickRules.FileName).Rules.Single();
-                    if (saved.Id != Journal.Picks[Lobby.BotId].Id || saved.Cards.Values.Single() != "lower" ||
-                        saved.Relics.Values.Single() != "ban") throw new Exception("Rule assignment failed");
+                    var picker = Find<MenuButton>("MateRule1").GetPopup();
+                    if (!picker.IsItemChecked(0)) picker.EmitSignal(PopupMenu.SignalName.IndexPressed, 0);
+                    var saved = PickRules.Load(PickRules.FileName).Rules;
+                    if (!picker.IsItemChecked(1)) picker.EmitSignal(PopupMenu.SignalName.IndexPressed, 1);
+                    var active = Journal.Picks[Lobby.BotId];
+                    if (active.Active?.Select(r => r.Id).SequenceEqual(saved.Select(r => r.Id)) != true ||
+                        active.Cost(saved[0].Cards.Keys.Single(), false) != 0 || active.Cost(saved[0].Relics.Keys.Single(), true) != PickRule.Ban)
+                        throw new Exception("Multiple rule assignment failed");
+                    picker.EmitSignal(PopupMenu.SignalName.IndexPressed, 1);
+                    if (active.Cost(saved[0].Cards.Keys.Single(), false) != 1) throw new Exception("Lost remaining rule");
                     Entry.Info("LAB verified pick rule editor and assignment");
                 }
 #endif
@@ -709,7 +722,54 @@ internal static class Lab
             return;
         }
         var rewards = rm.RewardsSetSynchronizer.GetRewardStateForPlayer(me);
-        if (rewards.rewardsStack.Count > 0) { rm.RewardsSetSynchronizer.SkipLocalRewardsSet(); return; }
+#if STS2_BETA
+        if (!checkedRunRules && rewards.rewardsStack.Count > 0 && Team.Running &&
+            System.Environment.GetEnvironmentVariable("SPIRETEAM_RULE_PROBE") == "1" &&
+            System.Environment.GetEnvironmentVariable("SPIRETEAM_TEST_FIXTURE") == "1")
+        {
+            var ids = run.Players.Where(p => Lobby.IsBot(p.NetId)).Select(p => p.NetId).ToArray();
+            var card = me.Deck.Cards.First(c => c.ShouldShowInCardLibrary);
+            var modal = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance!;
+            if (modal.OpenModal == null)
+            {
+                var root = NRun.Instance!;
+                ((Button)root.FindChild("InspectAI", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+                var rules = (Button)root.FindChild("ViewerPickRules", true, false);
+                if (!rules.IsVisibleInTree()) throw new Exception("Missing acquisition controls in viewer");
+                rules.EmitSignal(BaseButton.SignalName.Pressed);
+                if (modal.OpenModal is not RuleEditor) throw new Exception("Viewer did not open acquisition settings");
+                modal.Clear();
+                ((Button)root.FindChild("CloseViewer", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+                RuleEditor.OpenRun(modal, ids, card);
+                next = now + 300;
+                return;
+            }
+            var editor = (Control)modal.OpenModal!;
+            var presets = ((MenuButton)editor.FindChild("RunPresets", true, false)).GetPopup();
+            presets.EmitSignal(PopupMenu.SignalName.IndexPressed, 1);
+            var key = PickRules.Load(PickRules.FileName).Rules[1].Cards.Keys.Single();
+            if (ids.Any(id => Journal.Picks[id].Cost(key, false) != (id == Lobby.BotId ? 0 : -1)))
+                throw new Exception("Run preset was not applied to all AI");
+            presets.EmitSignal(PopupMenu.SignalName.IndexPressed, 1);
+            if (ids.Any(id => Journal.Picks[id].Cost(key, false) != (id == Lobby.BotId ? 1 : 0)))
+                throw new Exception("Run preset removal lost another rule");
+            var results = (ScrollContainer)editor.FindChild("RuleResults", true, false);
+            var row = results.GetChild<Control>(0).GetChildren().OfType<HBoxContainer>()
+                .First(r => r.Visible && r.GetChild<Button>(0).Text == Caption.Title(card));
+            row.GetChildren().OfType<Button>().Single(b => b.Text == "積極的").EmitSignal(BaseButton.SignalName.Pressed);
+            if (ids.Any(id => Journal.Picks[id].Cards[card.Id.Entry] != "strong") ||
+                PickRules.Load(PickRules.FileName).Rules.Any(r => r.Cards.ContainsValue("strong")))
+                throw new Exception("Run preference did not stay isolated from lobby presets");
+            modal.Clear();
+            checkedRunRules = true;
+            Entry.Info("LAB verified run preference during rewards");
+            next = now + 1800;
+            return;
+        }
+#endif
+        bool leaveRewards = CommandLineHelper.GetValue("scenario") == "leave-rewards" && run.CurrentRoom is CombatRoom;
+        if (leaveRewards && rewards.rewardsStack.Count == 0 && rm.MapSelectionSynchronizer.GetVote(me) == null) return;
+        if (rewards.rewardsStack.Count > 0 && !leaveRewards) { rm.RewardsSetSynchronizer.SkipLocalRewardsSet(); return; }
         if (run.CurrentRoom is CombatRoom fight)
         {
             if (fighting != fight && !fight.IsPreFinished) return;
@@ -836,6 +896,7 @@ internal static class Lab
         if (Split && run.CurrentMapPoint != null && role.StartsWith("client", StringComparison.Ordinal))
             point = MapTravel.GetTravelablePointsFrom(run, run.CurrentMapPoint).Last(p => p != point || run.CurrentMapPoint.Children.Count == 1);
         if (Split) Entry.Info($"LAB split map to={point.coord}");
+        if (leaveRewards) Entry.Info("LAB voting with rewards still open");
         var vote = new MapVote { coord = point.coord, mapGenerationCount = map.MapGenerationCount };
         rm.ActionQueueSynchronizer.RequestEnqueue(new VoteForMapCoordAction(me, run.MapLocation, vote));
         next = now + 600;

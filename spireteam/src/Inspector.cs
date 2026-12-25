@@ -11,8 +11,7 @@ using static SpireTeam.Caption;
 
 namespace SpireTeam;
 
-// Every peer creates its own viewer. It reads vanilla synchronized state and display-only
-// notices. No callbacks from this class can enqueue an action or change another peer's view.
+// Each peer owns its viewer. Only the host can edit acquisition preferences.
 internal sealed partial class Inspector
 {
     private static Inspector? instance;
@@ -32,7 +31,7 @@ internal sealed partial class Inspector
     private int offset;
     private uint? playback;
     private string previous = "";
-    private bool f8;
+    private bool f8, f7;
     private bool compact;
     private bool InChest => run.CurrentRoom is MegaCrit.Sts2.Core.Rooms.TreasureRoom;
     private bool repositioned;
@@ -70,6 +69,7 @@ internal sealed partial class Inspector
         launcher = Ui.Button(T("搭子  ·  F8", "Team  ·  F8"), Toggle, 17).Into(root);
         launcher.Name = "InspectAI";
         launcher.TooltipText = T("查看 AI 队友与决策记录", "View AI equipment and decisions");
+        if (Team.Running) launcher.TooltipText = "AIの状況・取得方針";
         window = Ui.Panel(root, "101A24FC", "9D855B", 17, 14);
         window.Name = "MateWindow";
         window.Visible = false;
@@ -83,7 +83,12 @@ internal sealed partial class Inspector
         Ui.Text(header, "SpireTeam", 25, Ui.Gold);
         status = Ui.Text(header, "", 16, Ui.Muted, true);
         status.Name = "MateModelStatus";
-        Ui.Text(header, T("只读", "View only"), 16, Ui.Teal);
+        if (Team.Running)
+        {
+            var rules = Ui.Button("取得方針", () => OpenRules(null), 17).Into(header);
+            rules.Name = "ViewerPickRules";
+            rules.TooltipText = "カードにカーソルを合わせて F7 で直接指定";
+        }
         var close = Ui.Button("×", Toggle, 21).Into(header);
         close.Name = "CloseViewer";
         close.TooltipText = T("关闭窗口  F8", "Close  F8");
@@ -127,9 +132,6 @@ internal sealed partial class Inspector
         body = Ui.Column(scroll, 7);
         body.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         body.Name = "InspectorContent";
-        var hint = Ui.Text(sheet, T("拖动标题栏移动  ·  F8 打开或收起  ·  仅在本机显示",
-            "Drag header to move   ·   F8 to toggle   ·   Private view"), 15, Ui.Muted);
-        hint.HorizontalAlignment = HorizontalAlignment.Center;
         Switch(0, 0);
         Resize();
     }
@@ -170,8 +172,33 @@ internal sealed partial class Inspector
     {
         if (instance is not { } viewer || !GodotObject.IsInstanceValid(viewer.root) || !viewer.root.IsInsideTree()) return;
         bool pressed = Input.IsKeyPressed(Key.F8);
-        if (pressed && !viewer.f8 && viewer.root.Visible) viewer.Toggle();
+        if (pressed && !viewer.f8)
+        {
+            var modal = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance;
+            if (modal?.OpenModal is RuleEditor editor)
+            {
+                if (editor.GetChildren().OfType<ConfirmationDialog>().Any(d => d.Visible)) return;
+                modal.Clear();
+                if (viewer.window.Visible) viewer.Toggle();
+            }
+            else if (modal?.OpenModal == null) viewer.Toggle();
+        }
         viewer.f8 = pressed;
+        bool rules = Input.IsKeyPressed(Key.F7);
+        if (rules && !viewer.f7 && Team.Running)
+        {
+            Node? node = viewer.root.GetViewport().GuiGetHoveredControl();
+            while (node != null && node is not MegaCrit.Sts2.Core.Nodes.Cards.Holders.NCardHolder)
+                node = node.GetParent();
+            var holder = node as MegaCrit.Sts2.Core.Nodes.Cards.Holders.NCardHolder;
+            viewer.OpenRules(holder?.CardNode?.Model);
+        }
+        viewer.f7 = rules;
+    }
+
+    private void OpenRules(MegaCrit.Sts2.Core.Models.CardModel? card)
+    {
+        if (Team.Running) RuleEditor.OpenRun(root, bots.Select(p => p.NetId).ToArray(), card);
     }
 
     private void Toggle()

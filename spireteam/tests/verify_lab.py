@@ -266,6 +266,12 @@ def check(args):
     logs = {p.stem: p.read_text("utf-8", errors="replace") for p in args.logs.glob("*.log")}
     require(len(logs) == args.humans, "Missing game log")
     host = next(log for role, log in logs.items() if not role.startswith("client"))
+    if args.scenario == "leave-rewards":
+        for log in logs.values():
+            match(r"LAB voting with rewards still open", log)
+        after_vote = host.split("LAB voting with rewards still open", 1)[1]
+        require(after_vote.count("[SpireTeam] Reward CardReward") >= args.mates,
+                "AI did not take card rewards after map votes")
     if args.scenario == "foul":
         def shop_state(log):
             return sorted(re.findall(r"LAB foul exit (\d+) gold=(\d+) foul=0 relics=(\w+,\w+)", log))
