@@ -53,7 +53,7 @@ internal static class Lab
             }
             if (scenario is "rolls" or "empty" or "shortage" or "early" or "rounds") { __result = RoomType.Treasure; return; }
             if (scenario == "split") { __result = RoomType.Event; return; }
-            if (scenario == "removal" && __instance.DebugOnlyGetState()!.ActFloor == 1) { __result = RoomType.Shop; return; }
+            if (scenario is "removal" or "foul" && __instance.DebugOnlyGetState()!.ActFloor == 1) { __result = RoomType.Shop; return; }
             if (scenario == "special" && __instance.DebugOnlyGetState()!.ActFloor <= 2)
             {
                 __result = RoomType.Event;
@@ -196,14 +196,16 @@ internal static class Lab
         }
     }
 
-    // A fresh test profile has unlocked neither Blitz nor Dread, which the host checks
-    // on join, nor Neow, the first room of those modes and of custom runs.
+    // SpireMate 0.6.0 guests have unlocked neither Blitz nor Dread, which the host checks
+    // on join, nor Neow, the first room of those modes and of custom runs. The host
+    // gets no help here because the tested build must open all of them itself.
     [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Unlocks.UnlockState), MethodType.Constructor, new[] { typeof(ProgressState) })]
     static class ModesUnlocked
     {
         static void Postfix(MegaCrit.Sts2.Core.Unlocks.UnlockState __instance)
         {
-            if (CommandLineHelper.GetValue("game-mode") is null or "standard") return;
+            if (CommandLineHelper.GetValue("game-mode") is null or "standard" ||
+                CommandLineHelper.GetValue("mate-lab")?.StartsWith("client", StringComparison.Ordinal) != true) return;
             __instance._unlockedEpochIds.Add(MegaCrit.Sts2.Core.Timeline.EpochModel.GetId<MegaCrit.Sts2.Core.Timeline.Epochs.BlitzEpoch>());
             __instance._unlockedEpochIds.Add(MegaCrit.Sts2.Core.Timeline.EpochModel.GetId<MegaCrit.Sts2.Core.Timeline.Epochs.DreadEpoch>());
             __instance._unlockedEpochIds.Add(MegaCrit.Sts2.Core.Timeline.EpochModel.GetId<MegaCrit.Sts2.Core.Timeline.Epochs.NeowEpoch>());
@@ -340,6 +342,9 @@ internal static class Lab
             if (started) return;
             if (role == "local" && top == null && menu != null)
             {
+#if STS2_BETA
+                UnlockProbe.Check(menu);
+#endif
                 _ = menu.OpenMultiplayerSubmenu();
                 next = now + (ViewerProbe.Recording ? 3400UL : 1750UL);
                 return;
@@ -442,6 +447,7 @@ internal static class Lab
                 if (role == "host" && CommandLineHelper.GetValue("scenario") == "rooms" && lobby.Players.Count(p => !Lobby.IsBot(p.id)) < humans) return;
                 T Find<T>(string name) where T : Node => (T)(select.FindChild(name, true, false) ?? throw new Exception("No " + name));
                 if (select is NCharacterSelectScreen && lobby.MaxAscension != 10) throw new Exception("LAB standard ascension cap " + lobby.MaxAscension);
+                if (select is MegaCrit.Sts2.Core.Nodes.Screens.Blitz.NBlitzScreen && lobby.MaxAscension != 5) throw new Exception("LAB Blitz ascension cap " + lobby.MaxAscension);
                 foreach (var model in ModelDb.AllCharacters.Where(Lobby.Supports)) _ = Avatar(model.Id.Entry);
                 var add = Find<Button>("ToggleAI");
                 var current = lobby.Players.Count(p => Lobby.IsBot(p.id));

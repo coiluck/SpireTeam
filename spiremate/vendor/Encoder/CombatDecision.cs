@@ -17,6 +17,9 @@ public static class CombatDecision
 {
     private static readonly HookCache s_hooks = new HookCache();
 
+    /// <summary>Hits every player as well as the enemies. Kept for the merchant, who pays gold for it.</summary>
+    internal static bool IsFoul(PotionModel potion) => potion.Id.Entry == "FOUL_POTION";
+
     /// <summary>SpireHost.Driver.Combat/CombatHandler.cs Enumerate (AI seat): Ready, or the engine-wide reason.</summary>
     public static NotReady Enumerate(CombatManager cm, RunManager rm, Player player, CombatContext info, Decision d)
     {
@@ -182,7 +185,7 @@ public static class CombatDecision
                 GameRef slot = GameRef.OfPotionSlot(player, i);
                 d.Add(Verb.DiscardPotion, s, slot);
                 PotionUsage usage = potion.Usage;
-                if ((usage == PotionUsage.CombatOnly || usage == PotionUsage.AnyTime) && potion.PassesCustomUsabilityCheck)
+                if ((usage == PotionUsage.CombatOnly || usage == PotionUsage.AnyTime) && potion.PassesCustomUsabilityCheck && !IsFoul(potion))
                 {
                     int before = d.Actions.Count;
                     AddPotionUses(info, d, s, player, potion, slot);

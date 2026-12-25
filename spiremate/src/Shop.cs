@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using SpireHost.Driver;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Messages.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Messages.Game.Sync;
@@ -21,6 +22,7 @@ internal sealed partial class Team
     private Task<bool>? purchase;
     private string? receipt;
     private MerchantRoom? leftShop;
+    private Task? selling;
     // Blitz offers several free picks. Never repeat one that was cancelled.
     private readonly HashSet<MerchantEntry> tried = new();
 
@@ -33,7 +35,25 @@ internal sealed partial class Team
         if (Purchasing()) return true;
         Send(new ExitingMerchantRoomMessage { Location = Location });
         leftShop = shop;
+        selling = null;
         return false;
+    }
+
+    // Wait for actual gold and free slots before building the shop decision.
+    private bool SellingFoulPotions()
+    {
+        if (selling == null)
+        {
+            var throws = Bot.Potions.Where(CombatDecision.IsFoul).Select(p => new UsePotionAction(p, null, false)).ToList();
+            foreach (var action in throws)
+            {
+                Entry.Info($"Shop throw {action}");
+                Note(T("向商人投掷  ", "Throw at the merchant  ") + Title(Bot.PotionSlots[(int)action.PotionIndex]));
+                Submit(action);
+            }
+            selling = Task.WhenAll(throws.Select(a => a.CompletionTask));
+        }
+        return !selling.IsCompleted;
     }
 
     private bool Purchasing()
@@ -59,6 +79,7 @@ internal sealed partial class Team
         if (Purchasing()) return true;
         var sync = Manager.MerchantSynchronizer;
         if (sync._inventories.Count <= Seat) return true;
+        if (SellingFoulPotions()) return true;
         var inv = sync.GetInventoryFor(Bot);
 #else
         if (visitedShop == shop) return false;

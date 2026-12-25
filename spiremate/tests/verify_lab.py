@@ -266,6 +266,14 @@ def check(args):
     logs = {p.stem: p.read_text("utf-8", errors="replace") for p in args.logs.glob("*.log")}
     require(len(logs) == args.humans, "Missing game log")
     host = next(log for role, log in logs.items() if not role.startswith("client"))
+    if args.scenario == "foul":
+        def shop_state(log):
+            return sorted(re.findall(r"LAB foul exit (\d+) gold=(\d+) foul=0 relics=(\w+,\w+)", log))
+        expected = shop_state(host)
+        require(len(expected) == args.mates and all(int(gold) < 200 for _, gold, _ in expected),
+                "Expected a relic bought with Foul Potion proceeds for each AI")
+        for role, log in logs.items():
+            require(shop_state(log) == expected, f"{role} shop state differs before exit")
     observed = set()
     for role, log in logs.items():
         if args.build:
