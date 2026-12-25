@@ -315,7 +315,20 @@ def check(args):
             match(rf"Controlling {character} AI={seat}\b", host)
     if args.humans > 1 and "load" not in logs:
         require("LAB bound loopback" in host, "Loopback binding not confirmed")
-    if args.fallback:
+    if args.scenario == "recovery":
+        _, paused, after_pause = host.partition("LAB paused")
+        hold, resumed, after_resume = after_pause.partition("LAB resumed")
+        require(paused and resumed, "Missing pause or resume")
+        require(not re.search(r"\[SpireTeam\] Turn \d+ ", hold), "AI acted during pause")
+        retries = re.findall(r"SpireNet retry (\d+) for Combat", after_resume)
+        require(retries == ["1", "2", "3"], "Expected three combat retries")
+        _, timeout, recovered = after_resume.partition("Using fallback: Policy response timeout")
+        require(timeout and host.count("Using fallback:") == 1, "Expected exactly one timeout fallback")
+        match(r"SpireNet (?:PlayCard|EndTurn|UsePotion|DiscardPotion)\(seat ", recovered)
+        for role, log in logs.items():
+            if role.startswith("client"):
+                require("LAB guest observed pause" in log, "Pause not visible to guest")
+    elif args.fallback:
         require("Using fallback:" in host, "Fallback was not exercised")
     else:
         require("Using fallback:" not in host, "Unexpected inference error")

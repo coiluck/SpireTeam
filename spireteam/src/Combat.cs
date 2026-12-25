@@ -20,7 +20,6 @@ internal sealed partial class Team
     private const int PlayLimit = 55;
     private int plays;
     private CombatState? combat;
-    private SmartClock smartClock = new();
 
     private void Combat(ulong now)
     {
@@ -30,6 +29,7 @@ internal sealed partial class Team
             if (timing == CombatTiming.Smart) Journal.ReportWait(this, SmartWait.None);
             return;
         }
+        if (joint.Holding(Manager)) { nextThink = now + 70; return; }
         if (WaitingAfterEnd(pcs, now)) return;
         // Gate only voluntary actions. Required choices are answered in Step,
         // even if a human is mid-play and needs the bot to finish an effect.
@@ -41,14 +41,13 @@ internal sealed partial class Team
             nextThink = now + 80;
             return;
         }
-        joint!.Offer(this);
+        joint.Offer(this);
         nextThink = now + 70;
     }
 
     private bool PrepareSeat(CombatManager cm, PlayerCombatState pcs)
     {
-        int slot = Run.GetPlayerSlotIndex(Bot);
-        decision.Reset(DecisionKind.Combat, null, slot, context: context);
+        decision.Reset(DecisionKind.Combat, null, Seat, context: context);
         if (CombatDecision.Enumerate(cm, Manager, Bot, context, decision) != NotReady.Ready) return false;
         if (turn != pcs.TurnNumber || context.State != combat)
         {
@@ -76,7 +75,7 @@ internal sealed partial class Team
             int need = DefenseGap();
             action = decision.Actions.OrderByDescending(a => Score(a, need)).First();
         }
-        if (action.Seat != Run.GetPlayerSlotIndex(Bot) || !Lobby.IsBot(Bot.NetId))
+        if (action.Seat != Seat || !Lobby.IsBot(Bot.NetId))
             throw new InvalidOperationException("Invalid decision seat");
         var target = action.Target.Object as Creature;
         nextThink = now + 480;

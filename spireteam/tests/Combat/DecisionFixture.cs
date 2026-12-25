@@ -127,6 +127,8 @@ namespace SpireTeam
         public ActionQueueSet.ActionQueue Queue => Manager.ActionQueueSet._actionQueues[Run.GetPlayerSlotIndex(Bot)];
         public List<string> Notes { get; } = new();
         public List<GameAction> Sent { get; } = new();
+        private JointCombat joint;
+        private int Seat => Run.GetPlayerSlotIndex(Bot);
         public readonly Policy policy;
         private readonly CombatTiming timing;
         public SmartWait Wait;
@@ -166,6 +168,7 @@ namespace SpireTeam
             return card;
         }
         private ulong time;
+        public bool TogglePause() => joint!.TogglePause(Run.Players[0], Manager);
         public void Tick(ulong elapsed = 500)
         {
             Think(elapsed);
@@ -182,8 +185,7 @@ namespace SpireTeam
         {
             var model = new Policy();
             var group = new JointCombat(model);
-            var clock = new SmartClock();
-            foreach (var bot in bots) (bot.joint, bot.smartClock) = (group, clock);
+            foreach (var bot in bots) bot.joint = group;
             return model;
         }
         public static void StepTogether(ulong elapsed, params Team[] bots)

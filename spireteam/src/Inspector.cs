@@ -19,7 +19,7 @@ internal sealed partial class Inspector
     private readonly RunState run;
     private readonly Player[] bots;
     private readonly Control root;
-    private readonly Button launcher;
+    private readonly Button launcher, pause;
     private readonly PanelContainer window;
     private readonly Button[] tabs = new Button[4];
     private readonly List<Button> seats = new();
@@ -70,6 +70,9 @@ internal sealed partial class Inspector
         launcher.Name = "InspectAI";
         launcher.TooltipText = T("查看 AI 队友与决策记录", "View AI equipment and decisions");
         if (Team.Running) launcher.TooltipText = "AIの状況・取得方針";
+        pause = Ui.Button("", () => { Team.TogglePause(); UpdatePause(); }, 16).Into(root);
+        pause.Name = "PauseAI";
+        pause.Visible = false;
         window = Ui.Panel(root, "101A24FC", "9D855B", 17, 14);
         window.Name = "MateWindow";
         window.Visible = false;
@@ -159,6 +162,8 @@ internal sealed partial class Inspector
         previousSize = space;
         launcher.Size = new Vector2(128, 44);
         launcher.Position = new Vector2(space.X - launcher.Size.X - 20, 108);
+        pause.Position = launcher.Position + new Vector2(0, launcher.Size.Y + 6);
+        pause.Size = launcher.Size;
         // Four-person treasure offers extend further right than normal cards.
         compact = InChest;
         var width = compact ? Math.Clamp(space.X * 0.24f, 415, 485) : 654;
@@ -205,6 +210,7 @@ internal sealed partial class Inspector
         dragging = false;
         window.Visible = !window.Visible;
         launcher.Visible = !window.Visible;
+        UpdatePause();
         if (window.Visible) { Resize(); previous = ""; refreshAt = 0; }
     }
 
@@ -247,6 +253,8 @@ internal sealed partial class Inspector
         if (!cm.IsPartOfPlayerTurn(p)) return prefix + T("队友额外回合", "Ally extra turn");
         if (cm.IsPlayerReadyToEndTurn(p)) return prefix + T("已结束回合", "Turn ended");
         if (cm.IsExecutingCardOrPotionEffect(p)) return prefix + T("正在行动", "Acting");
+        if (Journal.WaitingFor(p.NetId) == SmartWait.Paused)
+            return prefix + StatusText("ホストがAIを一時停止中", "房主已暂停 AI", "Paused by host");
         if (mode == CombatTiming.AfterHumans && HumanTurns.Read(run, RunManager.Instance, cm) is { Waiting: true } turns)
             return prefix + T($"等待真人结束回合（{turns.Ended}/{turns.Total}）",
                 $"Waiting for humans ({turns.Ended}/{turns.Total} ended)");
@@ -260,16 +268,38 @@ internal sealed partial class Inspector
         return prefix + T("正在思考", "Thinking");
     }
 
+    private static string StatusText(string ja, string zh, string en) =>
+        MegaCrit.Sts2.Core.Saves.SaveManager.Instance.SettingsSave.Language == "jpn" ? ja : T(zh, en);
+
+    private void UpdatePause()
+    {
+        pause.Visible = launcher.Visible && Team.CanPause;
+        if (!pause.Visible) return;
+        bool held = Team.Paused;
+        string label = held ? StatusText("AIを再開", "继续 AI", "Resume AI")
+            : StatusText("AI一時停止", "暂停 AI", "Pause AI");
+        if (pause.Text == label) return;
+        pause.Text = label;
+        pause.TooltipText = held
+            ? StatusText("クリックまたは自分のターン終了で再開", "点击或结束你的回合即可继续", "Click or end your turn to resume")
+            : StatusText("全AIの次の行動を保留します。もう一度押すか、自分のターンを終了すると再開します。",
+            "暂停所有 AI 的下一步行动。再次点击或结束你的回合即可继续。",
+            "Hold all AI actions. Click again or end your turn to resume.");
+        Ui.Style(pause, held, 16);
+    }
+
     private void Update(ulong now)
     {
         root.Visible = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance?.OpenModal == null;
         if (!root.Visible) return;
+        UpdatePause();
         if (root.Size != previousSize || compact != InChest) { Resize(); Refresh(); }
         if (!window.Visible || now < refreshAt) return;
         refreshAt = now + 240;
         var p = bots[index];
         var engine = Journal.Engine(p.NetId) switch
         {
+            "Retrying" => StatusText("  ·  再試行中", "  ·  重试中", "  ·  Retrying"),
             "SpireNet" => "", "Fallback" => T("  ·  内置策略", "  ·  Rules"), _ => T("  ·  载入中", "  ·  Loading")
         };
         status.Text = T($"第 {run.TotalFloor} 层", $"Floor {run.TotalFloor}") + engine;
@@ -288,14 +318,12 @@ internal sealed partial class Inspector
         relics.Text = T("遗物  ", "Relics  ") + p.Relics.Count;
         var pcs = p.PlayerCombatState;
         string resources = "";
-#if STS2_BETA
         if (page == 0 && pcs != null && p.Character.Id.Entry == "FOOL" && CombatManager.Instance.IsInProgress)
         {
             int notes = MegaCrit.Sts2.Core.Commands.MelodyCmd.MelodyCount(p);
             resources = T($"可用箭矢 {pcs.AvailableArrowCount} / {pcs._arrows.Count}   ·   旋律 {notes} / 3",
                 $"Arrows {pcs.AvailableArrowCount} / {pcs._arrows.Count}   ·   Melodies {notes} / 3");
         }
-#endif
         string snapshot = page switch
         {
             0 => resources + "|" + string.Join(",", p.Relics.Select(r => r.Id.Entry)) + "|" +

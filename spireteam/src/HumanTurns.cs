@@ -7,7 +7,7 @@ namespace SpireTeam;
 
 // The numeric values also define the order of the lobby picker.
 internal enum CombatTiming { Immediate, AfterHumans, Smart }
-internal enum SmartWait { None, Human }
+internal enum SmartWait { None, Human, Paused }
 
 // The game keeps disconnected seats in RunState and can give extra turns
 // to a subset of the party. Only count humans acting in this player phase.

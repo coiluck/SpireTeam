@@ -109,7 +109,7 @@ internal sealed partial class Team
         if (watch.LastActionId == revision && now < watch.NextProbe) return true;
         try
         {
-            decision.Reset(DecisionKind.Combat, null, Run.GetPlayerSlotIndex(Bot), context: context);
+            decision.Reset(DecisionKind.Combat, null, Seat, context: context);
             if (!CombatDecision.PreviewAfterUndo(cm, Manager, Bot, context, decision)) return true;
             watch.LastActionId = revision;
             watch.NextProbe = now + 240;

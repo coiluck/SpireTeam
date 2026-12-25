@@ -63,6 +63,7 @@ public static class Harness
     {
         static void Prefix(Policy __instance, byte[] frame, int seq, int prev)
         {
+            if (RecoveryProbe.Delay()) System.Threading.Thread.Sleep(3100);
             if (Environment.GetEnvironmentVariable("SPIRETEAM_FRAME_DIR") is not { Length: > 0 } path) return;
             // The combat coordinator and every seat have independent cycle
             // memories, even when they all use the same checkpoint.

@@ -3,19 +3,31 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Entities.Players;
 using SpireHost.Driver;
 
 namespace SpireTeam;
 
 internal sealed partial class Team
 {
-    private JointCombat? joint;
-
     // One coordinator per run, invoked on the main thread after
     // pending selections, undo probes and each seat's timing gate. A human
     // may be the preferred *next* actor but can never supply a sent action.
     private sealed class JointCombat(Policy policy)
     {
+        private readonly SmartClock smartClock = new();
+        private readonly CombatPause pause = new();
+        private bool reportedPause;
+        internal bool Paused => pause.Active;
+
+        internal bool TogglePause(Player host, RunManager rm)
+        {
+            Forget();
+            return pause.Toggle(host, rm);
+        }
+
+        internal bool Holding(RunManager rm) => pause.Holding(rm);
+
         private readonly CombatContext board = new();
         private readonly Decision offer = new();
         private int offered;
@@ -26,7 +38,7 @@ internal sealed partial class Team
 
         internal void Offer(Team seat)
         {
-            int slot = seat.Run.GetPlayerSlotIndex(seat.Bot);
+            int slot = seat.Seat;
             if ((uint)slot < 4 && Lobby.IsBot(seat.Bot.NetId)) offered |= 1 << slot;
         }
 
@@ -96,13 +108,56 @@ internal sealed partial class Team
         {
             int eligible = offered;
             offered = 0;
-            if (now < nextAction) return;
+            bool paused = Holding(rm);
+            if (reportedPause != paused)
+            {
+                foreach (var team in teams)
+                    Journal.ReportWait(team, paused ? SmartWait.Paused : SmartWait.None);
+                reportedPause = paused;
+            }
+            if (paused || now < nextAction) return;
             var cm = CombatManager.Instance;
             if (eligible == 0 || !CombatDecision.EnumerateTeam(cm, rm, localId, board, offer))
             {
                 Forget();
                 return;
             }
+            var (ready, humans, smart, capped) = ReadySeats(teams, eligible);
+            if (ready == 0) { Forget(); return; }
+
+            int chosen = -1;
+            bool wait = false;
+            if (capped != 0) ready = capped;
+            else
+            {
+                int plays = SmartClock.HumanPlays(cm, board.State);
+                if (!ScoreBoard(rm, plays, now)) return;
+                if (held != null)
+                {
+                    // Compare all *available* next actors. A human potion,
+                    // discard or end-turn never causes a hand-based wait.
+                    int first = Best(offer.Actions, held, ready | humans);
+                    wait = smart != 0 && first >= 0 && offer.Actions[first].Verb == Verb.PlayCard &&
+                        (humans & (1 << offer.Actions[first].Seat)) != 0 &&
+                        smartClock.Waiting(board.State, plays, now);
+                    if (wait) ready &= ~smart;
+                    chosen = Best(offer.Actions, held, ready);
+                }
+            }
+            foreach (var team in teams)
+                if (team.timing == CombatTiming.Smart)
+                    Journal.ReportWait(team, wait && (smart & (1 << team.Seat)) != 0
+                        ? SmartWait.Human : SmartWait.None);
+
+            // While waiting on an unchanged board, reuse scores until the
+            // deadline. No sleeps and no polling the neural network at 12 Hz.
+            if (ready == 0) return;
+            Forget();
+            Dispatch(teams, cm, ready, chosen, now);
+        }
+
+        private (int Ready, int Humans, int Smart, int Capped) ReadySeats(Team[] teams, int eligible)
+        {
             int humans = 0, smart = 0, capped = 0;
             foreach (var seat in board.Seats)
             {
@@ -111,54 +166,34 @@ internal sealed partial class Team
                 else if (!Lobby.IsBot(seat.Player.NetId)) humans |= bit;
             }
             eligible &= ~humans;
-            if (eligible == 0) { Forget(); return; }
             foreach (var team in teams)
             {
-                int bit = 1 << team.Run.GetPlayerSlotIndex(team.Bot);
+                int bit = 1 << team.Seat;
                 if ((bit & eligible) == 0) continue;
                 if (team.timing == CombatTiming.Smart) smart |= bit;
                 if (team.plays >= PlayLimit && team.combat == board.State &&
                     team.turn == team.Bot.PlayerCombatState?.TurnNumber) capped |= bit;
             }
+            return (eligible, humans, smart, capped);
+        }
 
-            int chosen = -1;
-            bool wait = false;
-            if (capped != 0) eligible = capped;
-            else
+        private bool ScoreBoard(RunManager rm, int plays, ulong now)
+        {
+            offer.SealForTest(allowAbandon: false);
+            var frame = Observe(rm, plays);
+            if (pending != frame)
             {
-                offer.SealForTest(allowAbandon: false);
-                int plays = SmartClock.HumanPlays(cm, board.State);
-                var frame = Observe(rm, plays);
-                if (pending != frame)
-                {
-                    Forget();
-                    pending = frame;
-                }
-                if (held == null && !policy.TryScores(offer, frame.Round, now, out held)) return;
-                if (held != null)
-                {
-                    // Compare all *available* next actors. A human potion,
-                    // discard or end-turn never causes a hand-based wait.
-                    int first = Best(offer.Actions, held, eligible | humans);
-                    wait = smart != 0 && first >= 0 && offer.Actions[first].Verb == Verb.PlayCard &&
-                        (humans & (1 << offer.Actions[first].Seat)) != 0 &&
-                        teams[0].smartClock.Waiting(board.State, plays, now);
-                    if (wait) eligible &= ~smart;
-                    chosen = Best(offer.Actions, held, eligible);
-                }
+                Forget();
+                pending = frame;
             }
-            foreach (var team in teams)
-                if (team.timing == CombatTiming.Smart)
-                    Journal.ReportWait(team, wait && (smart & (1 << team.Run.GetPlayerSlotIndex(team.Bot))) != 0
-                        ? SmartWait.Human : SmartWait.None);
+            return held != null || policy.TryScores(offer, frame.Round, now, out held);
+        }
 
-            // While waiting on an unchanged board, reuse scores until the
-            // deadline. No sleeps and no polling the neural network at 12 Hz.
-            if (eligible == 0) return;
-            Forget();
+        private void Dispatch(Team[] teams, CombatManager cm, int eligible, int chosen, ulong now)
+        {
             foreach (var team in teams)
             {
-                int slot = team.Run.GetPlayerSlotIndex(team.Bot);
+                int slot = team.Seat;
                 if ((uint)slot >= 4 || (eligible & (1 << slot)) == 0 || !Lobby.IsBot(team.Bot.NetId) ||
                     board.Seats[slot].Player != team.Bot || team.Bot.PlayerCombatState is not { } pcs) continue;
                 if (chosen >= 0 && offer.Actions[chosen].Seat != slot) continue;

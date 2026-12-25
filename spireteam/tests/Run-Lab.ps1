@@ -97,7 +97,8 @@ function Start-LabGame([string]$role, [int]$id) {
         if ($ResumeProfile -notmatch '^\d{4}-\d{6}-\d{3}$') { throw "Invalid fixture" }
         Copy-Item "$root\.work\logs\$ResumeProfile\profile-$id\SpireTeamLabHost\default\$id\*" $profile -Recurse
     }
-    '{"schema_version":8,"language":"zhs","mod_settings":{"mods_enabled":true},"volume_master":0,"skip_intro_logo":true,"seen_ea_disclaimer":true,"fps_limit":60,"fullscreen":false}' | Set-Content "$profile\settings.save" -Encoding ascii
+    $language = if ($Scenario -eq 'recovery' -and $id -eq 1) { 'jpn' } else { 'zhs' }
+    '{"schema_version":8,"language":"LANG","mod_settings":{"mods_enabled":true},"volume_master":0,"skip_intro_logo":true,"seen_ea_disclaimer":true,"fps_limit":60,"fullscreen":false}'.Replace('LANG', $language) | Set-Content "$profile\settings.save" -Encoding ascii
     $params = @('--headless','--force-steam=off','--audio-driver','Dummy','--log-file',"$logs\$role.log","--mate-lab=$role","--clientId=$id","--floors=$Floors","--test-seed=$Seed","--scenario=$Scenario","--bot=$Bot","--mates=$Mates","--humans=$humans","--game-mode=$GameMode")
     if ($Modifiers) { $params += "--modifiers=$($Modifiers -join ',')" }
     $params += "--base=$Base"

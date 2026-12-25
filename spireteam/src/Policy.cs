@@ -5,6 +5,7 @@ using SpireTeam.Neural;
 using System.Threading;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Events;
 using SpireHost.Driver;
 using SpireHost.Obs.Encoding;
@@ -31,28 +32,29 @@ internal sealed class Policy : IDisposable
         }
     }
     private static readonly Cache network = new();
-    private readonly Observation.CycleMemory memory = new();
+    private Observation.CycleMemory memory = new();
     private readonly Task<(Actor Model, ObsEncoder Encoder)> loading;
     private readonly RunContext episode;
     private Task<float[]>? inference;
     private EventOption[]? requestedButtons;
-    private bool invalidated;
+    private readonly InferenceRetry retry = new();
     private (uint actionId, int floor, int turn, ulong shape) requested;
-    private ulong since;
     private int sequence;
     private int previous = -1;
     private int failures;
+    private bool fallback;
     private int disposed;
-    internal bool Disabled => Volatile.Read(ref disposed) != 0;
-    internal string Status => Disabled ? "Fallback" : loading.IsCompletedSuccessfully ? "SpireNet" : "Loading";
+    private bool Disabled => Volatile.Read(ref disposed) != 0;
+    internal string Status => Disabled || fallback ? "Fallback" :
+        retry.Retries > 0 ? "Retrying" : loading.IsCompletedSuccessfully ? "SpireNet" : "Loading";
 
     internal static string DirectoryPath => Path.Combine(
         Path.GetDirectoryName(typeof(Policy).Assembly.Location)
             ?? throw new DirectoryNotFoundException("Missing SpireTeam installation directory"), "models");
 
-    internal Policy(Team team)
+    internal Policy(RunState run)
     {
-        episode = new RunContext(team.Run, new EpisodeCounters());
+        episode = new RunContext(run, new EpisodeCounters());
         loading = Task.Run(Load);
     }
 
@@ -68,118 +70,153 @@ internal sealed class Policy : IDisposable
         return (model, new ObsEncoder(vocab, new Templates()) { CatalogHash = model.CatalogHash, Options = settings });
     }
 
-    private float[] Predict(byte[] frame, int seq, int prev)
+    private float[] Predict(byte[] frame, int seq, int prev, Actor model, Observation.CycleMemory cycle)
     {
         if (Disabled) return [];
-        var model = loading.GetAwaiter().GetResult().Model;
-        var input = new Observation(frame, model).Encode(memory, prev);
+        var input = new Observation(frame, model).Encode(cycle, prev);
         return model.Scores(input, out _);
     }
 
-    // Leave the worker alone: the encoder and cycle memory belong to this
-    // seat. Drop its answer even if a reconnect didn't enqueue a new action.
-    internal void InvalidateCombatDecision()
+    // A late worker owns its old memory until it finishes. Never let it
+    // write to the next observation or wait for it on the game thread.
+    private void Discard()
     {
-        if (inference != null && requested.turn >= 0) invalidated = true;
+        if (inference != null) retry.Detach(inference);
+        inference = null;
+        requestedButtons = null;
+        previous = -1;
+        memory = new();
     }
 
-    // false = still thinking, true with row -1 = use the fallback rules.
+    internal void InvalidateCombatDecision()
+    {
+        if (inference != null) Discard();
+        retry.Reset();
+    }
+
+    private (uint, int, int, ulong) Key(Decision decision, int turn)
+    {
+        // Other seats' votes do not change treasure or shared event options.
+        uint revision = decision.Kind switch
+        {
+            DecisionKind.Event when decision.Context is EventContext { IsShared: true } =>
+                Team.Manager.EventSynchronizer._pageIndex,
+            DecisionKind.Treasure => 0U,
+            DecisionKind.Map => (uint)Team.Manager.MapSelectionSynchronizer.MapGenerationCount,
+            _ => Team.Manager.ActionQueueSet.NextActionId
+        };
+        return (revision, episode.Run.TotalFloor, turn, decision.ShapeHash());
+    }
+
+    private byte[] Encode(Decision decision, ObsEncoder encoder)
+    {
+        if (sequence == 0) Entry.Info("SpireNet ready");
+        decision.Episode = episode;
+        SpireAdvisor.Game.WinHistory.Fill(episode.Run, episode.Counters);
+        var local = LocalContext.NetId;
+        try
+        {
+            episode.HideRouteVotes = decision.Kind == DecisionKind.Map ||
+                decision.Context is EventContext { IsShared: true };
+            using var guard = PreviewCloneGuard.Enter(decision);
+            encoder.EncodeDecision(decision, 1, ++sequence, 0);
+            return encoder.Payload.ToArray();
+        }
+        finally
+        {
+            episode.HideRouteVotes = false;
+            LocalContext.NetId = local;
+        }
+    }
+
+    // Only a personal choice commits its row to cycle memory. Joint combat
+    // ranks a filtered set later and may decide to wait instead.
     internal bool TryChoose(Decision decision, int turn, ulong now, out int row, Func<int, int>? cost = null)
-        => Evaluate(decision, turn, now, false, out row, out _, cost);
-
-    // The joint combat policy scores the unfiltered legal list first. The
-    // caller may execute a different row or none, so never commit its argmax.
-    internal bool TryScores(Decision decision, int turn, ulong now, out float[]? scores)
-        => Evaluate(decision, turn, now, true, out _, out scores);
-
-    private bool Evaluate(Decision decision, int turn, ulong now, bool joint, out int row, out float[]? scores, Func<int, int>? cost = null)
     {
         row = -1;
+        if (!TryScores(decision, turn, now, out var scores)) return false;
+        if (scores == null) return true;
+        if (cost != null) PickRule.Apply(scores, cost);
+        previous = row = Actor.Best(scores);
+        return true;
+    }
+
+    // false = pending, true with no scores = use rules for this decision.
+    internal bool TryScores(Decision decision, int turn, ulong now, out float[]? scores)
+    {
         scores = null;
         if (Disabled) return true;
         try
         {
             if (!loading.IsCompleted)
             {
-                if (since == 0) since = now;
-                if (now > since + 15000) throw new TimeoutException("Loading SpireNet timed out");
-                return false;
+                // A single shared load may still finish after this decision.
+                if (!retry.Expired(now, 15000)) return false;
+                return Fallback("Loading SpireNet timed out");
             }
-            var encoder = loading.GetAwaiter().GetResult().Encoder;
-            // Other seats' votes must not restart a decision. Map regeneration
-            // and each shared event page invalidate old answers, even with the same option indices.
-            uint revision = decision.Kind switch
-            {
-                DecisionKind.Treasure => 0U,
-                DecisionKind.Event when decision.Context is EventContext { IsShared: true } =>
-                    Team.Manager.EventSynchronizer._pageIndex,
-                DecisionKind.Map => (uint)Team.Manager.MapSelectionSynchronizer.MapGenerationCount,
-                _ => Team.Manager.ActionQueueSet.NextActionId
-            };
-            var key = (revision, episode.Run.TotalFloor, turn, decision.ShapeHash());
+            var (model, encoder) = loading.GetAwaiter().GetResult();
+            var key = Key(decision, turn);
             if (inference != null)
             {
-                if (!inference.IsCompleted)
-                {
-                    if (now > since + 2500) throw new TimeoutException("Policy response timeout");
-                    return false;
-                }
-                var done = inference;
-                inference = null;
-                var result = done.GetAwaiter().GetResult();
-                // Personal events have no network page number. Mods may replace
-                // the buttons in place without changing the number of actions.
                 bool sameButtons = requestedButtons == null || decision.Context is EventContext current &&
                     current.Event.CurrentOptions.SequenceEqual(requestedButtons);
-                requestedButtons = null;
-                if (!invalidated && sameButtons && key == requested)
+                if (key != requested || !sameButtons)
                 {
+                    Discard();
+                    retry.Reset();
+                }
+                else if (inference.IsCompleted)
+                {
+                    var result = inference.GetAwaiter().GetResult();
                     int count = decision.Actions.Count;
                     if (result.Length < count) throw new InvalidDataException("Incomplete policy output");
-                    // The actor pads the final action dimension to multiples of eight.
+                    // The actor pads the action dimension to multiples of eight.
                     if (result.Length > count) Array.Resize(ref result, count);
-                    if (cost != null) PickRule.Apply(result, cost);
-                    row = Actor.Best(result);
-                    if (!joint) previous = row;
                     scores = result;
+                    inference = null;
+                    requestedButtons = null;
+                    retry.Reset();
                     failures = 0;
+                    fallback = false;
                     return true;
                 }
-                // The human played while we were thinking. Re-observe, never use a stale row.
-                previous = -1;
+                else
+                {
+                    if (!retry.Expired(now, 2500)) return false;
+                    if (!retry.TryAgain()) return Fallback("Policy response timeout");
+                    Entry.Info($"SpireNet retry {retry.Retries} for {decision.Kind}");
+                    Discard();
+                }
             }
-            if (sequence == 0) Entry.Info("SpireNet ready");
-            decision.Episode = episode;
-            SpireAdvisor.Game.WinHistory.Fill(episode.Run, episode.Counters);
-            var local = LocalContext.NetId;
-            try
-            {
-                episode.HideRouteVotes = decision.Kind == DecisionKind.Map ||
-                    decision.Context is EventContext { IsShared: true };
-                using var guard = PreviewCloneGuard.Enter(decision);
-                encoder.EncodeDecision(decision, 1, ++sequence, 0);
-            }
-            finally
-            {
-                episode.HideRouteVotes = false;
-                LocalContext.NetId = local;
-            }
-            var bytes = encoder.Payload.ToArray();
+
+            if (!retry.HasCapacity) return Fallback("Previous inference still running");
+            var bytes = Encode(decision, encoder);
             requested = key;
             requestedButtons = (decision.Context as EventContext)?.Event.CurrentOptions.ToArray();
-            invalidated = false;
-            since = now;
-            int seq = sequence, prev = previous;
+            retry.Start(now);
+            int prev = previous;
             previous = -1;
-            inference = Task.Run(() => Predict(bytes, seq, prev));
+            var cycle = memory;
+            int seq = sequence;
+            inference = Task.Run(() => Predict(bytes, seq, prev, model, cycle));
             return false;
         }
         catch (Exception ex)
         {
-            Entry.Info("Using fallback: " + ex.Message);
-            if (loading.IsFaulted || ex is TimeoutException || ++failures >= 3) Dispose();
-            return true;
+            // Preserve the failure limit for broken models and encoding errors.
+            // A slow response alone must never disable the policy for the run.
+            if (loading.IsFaulted || (ex is not TimeoutException && ++failures >= 3)) Dispose();
+            return Fallback(ex.Message);
         }
+    }
+
+    private bool Fallback(string reason)
+    {
+        Entry.Info("Using fallback: " + reason);
+        Discard();
+        retry.Reset();
+        fallback = true;
+        return true;
     }
 
     public void Dispose() => Interlocked.Exchange(ref disposed, 1);

@@ -46,7 +46,7 @@ internal static class Lab
                 __result = RoomType.Event;
                 return;
             }
-            if (SmartProbe.Enabled || scenario is "delayed" or "timing" or "gift" or "energy" or "closing" or "relay" or "tutor")
+            if (SmartProbe.Enabled || scenario is "recovery" or "delayed" or "timing" or "gift" or "energy" or "closing" or "relay" or "tutor")
             {
                 __result = RoomType.Monster;
                 return;
@@ -322,7 +322,7 @@ internal static class Lab
             SaveManager.Instance.SetFtuesEnabled(false);
             Entry.Info($"LAB {role} active, goal {limit}");
         }
-        ViewerProbe.Check(now);
+        if (CommandLineHelper.GetValue("scenario") != "recovery") ViewerProbe.Check(now);
         var game = NGame.Instance!;
         var menu = game.MainMenu;
         var popups = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance;
@@ -678,6 +678,7 @@ internal static class Lab
             }
             if (pendingGuestAction != null) return;
             if (CombatReadiness.Engine(cm, rm, out var state) != NotReady.Ready || state == null) return;
+            if (CommandLineHelper.GetValue("scenario") == "recovery" && RecoveryProbe.Hold(now)) return;
             if (TimingProbe.HoldOrUndo(me, cm, rm, now)) return;
             if (CombatReadiness.Seat(cm, rm, me, true) != NotReady.Ready) return;
             if (TimingProbe.Give(me, cm, rm, state, now)) return;

@@ -14,8 +14,6 @@ namespace SpireTeam;
 
 internal sealed partial class Team
 {
-    private int Seat => Run.GetPlayerSlotIndex(Bot);
-
     private int PickCost(object? item)
     {
         if (!Journal.Picks.TryGetValue(Bot.NetId, out var rule)) return 0;
@@ -39,7 +37,7 @@ internal sealed partial class Team
     private bool Query(Decision d, out LegalAction? selected)
     {
         selected = null;
-        if (policy == null || d.Actions.Count == 0) return true;
+        if (d.Actions.Count == 0) return true;
         d.SealForTest(allowAbandon: false);
         var now = Godot.Time.GetTicksMsec();
         bool acquisition = d.Kind is DecisionKind.CardReward or DecisionKind.Shop or DecisionKind.Treasure ||

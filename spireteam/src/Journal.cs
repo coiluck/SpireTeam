@@ -139,10 +139,10 @@ internal static class Journal
             waits.Remove(n.Id);
             savedSequence = null;
         }
-        else if (n.Kind == Waiting && n.Text is "human" or "clear")
+        else if (n.Kind == Waiting && n.Text is "human" or "paused" or "clear")
         {
             if (n.Text == "clear") waits.Remove(n.Id);
-            else waits[n.Id] = SmartWait.Human;
+            else waits[n.Id] = n.Text == "paused" ? SmartWait.Paused : SmartWait.Human;
             return; // Transient F8 status, never part of the log or save.
         }
         else if (n.Kind is Adventure or Battle && n.Number > 0)
@@ -186,7 +186,7 @@ internal static class Journal
     }
 
     private static Note WaitNote(ulong id, SmartWait reason) => new(0, id, Waiting, 0, 0,
-        reason == SmartWait.Human ? "human" : "clear");
+        reason switch { SmartWait.Human => "human", SmartWait.Paused => "paused", _ => "clear" });
 
     internal static void ReportWait(Team t, SmartWait reason)
     {
@@ -227,9 +227,7 @@ internal static class Journal
             {
                 if (__instance != service || !__instance.IsConnected || sender != __instance.HostNetId ||
                     message.Slot >= Lobby.Capacity) return;
-#if STS2_BETA
                 if (message.Kind == DamageForecast.Notice) { DamageForecast.Receive(message); return; }
-#endif
                 Accept(new Note(message.Sequence, Lobby.BotId + message.Slot, message.Kind,
                     message.Floor, message.Turn, message.Text));
             });

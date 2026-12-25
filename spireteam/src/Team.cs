@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions;
@@ -31,7 +32,9 @@ internal sealed partial class Team
     // one handler list, so a nested dispatch would invalidate the outer enumeration.
     private readonly Queue<Action> deferred = new();
     private ulong nextThink;
-    private Policy? policy;
+    private readonly Policy policy;
+    private readonly JointCombat joint;
+    private int Seat => Run.GetPlayerSlotIndex(Bot);
     private readonly CombatTiming timing;
     private readonly VoteMode routeMode = VoteSettings.Local.RouteMode;
     private readonly VoteMode sharedEventMode = VoteSettings.Local.SharedEventMode;
@@ -44,20 +47,31 @@ internal sealed partial class Team
     {
         static void Postfix(System.Threading.Tasks.Task __result) => generatingMap = __result;
     }
+
+    internal static bool CanPause => Running && CombatManager.Instance.IsInProgress &&
+        CombatPause.Available(active[0].Human, Manager);
+
+    internal static bool Paused => Running && active[0].joint.Paused;
+
+    internal static void TogglePause()
+    {
+        if (CanPause) active[0].joint.TogglePause(active[0].Human, Manager);
+    }
+
     internal static void Release()
     {
-        if (active.Length > 0) active[0].joint?.Model.Dispose();
-        foreach (var member in active) member.policy?.Dispose();
+        if (active.Length > 0) active[0].joint.Model.Dispose();
+        foreach (var member in active) member.policy.Dispose();
         active = Array.Empty<Team>();
     }
-    private Team(RunState run, Player bot, NetHostGameService host)
+    private Team(RunState run, Player bot, NetHostGameService host, JointCombat coordinator)
     {
         (Run, Bot, Host) = (run, bot, host);
+        policy = new Policy(run);
+        joint = coordinator;
         timing = Journal.TimingFor(bot.NetId);
-#if STS2_BETA
         // Blitz has a single route and no map screen to read.
         if (run.GameMode == GameMode.Blitz) routeMode = VoteMode.FollowHost;
-#endif
     }
 
     private static Team[] Controlled()
@@ -67,20 +81,14 @@ internal sealed partial class Team
             !host.IsConnected || rm.IsGameOver || rm.RunLobby == null) return Array.Empty<Team>();
         if (active.Length > 0 && active[0].Run == state && active[0].Host == host) return active;
         Release();
-        if (state.Players.Count > 4 || !state.Players.Any(p => Lobby.IsBot(p.NetId))) return active;
-        active = state.Players.Where(p => Lobby.IsBot(p.NetId) && rm.RunLobby.PlayerIds.Contains(p.NetId))
-            .Select(p => new Team(state, p, host)).ToArray();
-        if (active.Length == 0) return active;
-        // Each seat keeps separate menu memory. Joint combat shares the same weights.
-        var coordinator = new JointCombat(new Policy(active[0]));
-        var clock = new SmartClock();
+        if (state.Players.Count > 4) return active;
+        var bots = state.Players.Where(p => Lobby.IsBot(p.NetId) && rm.RunLobby.PlayerIds.Contains(p.NetId)).ToArray();
+        if (bots.Length == 0) return active;
+        // Each seat keeps separate menu memory. One coordinator owns combat for the run.
+        var coordinator = new JointCombat(new Policy(state));
+        active = bots.Select(bot => new Team(state, bot, host, coordinator)).ToArray();
         foreach (var team in active)
-        {
             Entry.Info($"Controlling {team.Bot.Character.Id.Entry} AI={team.Bot.NetId} humans={state.Players.Count - active.Length} routes={team.routeMode} sharedEvents={team.sharedEventMode} timing={team.timing}");
-            team.policy = new Policy(team);
-            team.joint = coordinator;
-            team.smartClock = clock;
-        }
         return active;
     }
 
@@ -96,9 +104,9 @@ internal sealed partial class Team
             try { team.Step(now); }
             catch (Exception e) { Entry.Error(e); }
         }
-        if (teams == active && teams[0].joint is { } coordinator)
+        if (teams == active)
         {
-            try { coordinator.Step(teams, Manager, teams[0].Host.NetId, now); }
+            try { teams[0].joint.Step(teams, Manager, teams[0].Host.NetId, now); }
             catch (Exception e) { Entry.Error(e); }
         }
     }
@@ -107,7 +115,8 @@ internal sealed partial class Team
     {
         try
         {
-            Journal.ReportMode(this, joint?.Model.Disabled == true ? "Fallback" : policy?.Status ?? "Fallback");
+            Journal.ReportMode(this, CombatManager.Instance.IsInProgress
+                ? joint.Model.Status : policy.Status);
             WatchDeck(now);
         }
         catch (Exception e) { Entry.Error(e); }
