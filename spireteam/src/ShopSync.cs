@@ -1,4 +1,3 @@
-#if STS2_BETA
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -75,4 +74,3 @@ internal static class ShopSync
         }
     }
 }
-#endif

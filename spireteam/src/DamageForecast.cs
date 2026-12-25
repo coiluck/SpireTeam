@@ -1,5 +1,4 @@
-﻿#if STS2_BETA
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -275,4 +274,3 @@ internal static class DamageForecast
         }
     }
 }
-#endif

@@ -5,9 +5,7 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
-#if STS2_BETA
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
-#endif
 using MegaCrit.Sts2.Core.Runs;
 
 namespace SpireTeam;
@@ -78,13 +76,11 @@ internal static partial class LobbyUI
         static void Postfix(NMultiplayerLoadGameScreen __instance) => Resume(__instance, () => __instance._runLobby);
     }
 
-#if STS2_BETA
     [HarmonyPatch(typeof(NCustomRunLoadScreen), nameof(NCustomRunLoadScreen.OnSubmenuOpened))]
     private static class ResumeCustomVotes
     {
         static void Postfix(NCustomRunLoadScreen __instance) => Resume(__instance, () => __instance._lobby);
     }
-#endif
 
     private static void Resume(Control screen, Func<LoadRunLobby?> current)
     {

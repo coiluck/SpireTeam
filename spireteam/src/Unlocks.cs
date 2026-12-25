@@ -12,7 +12,6 @@ using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Timeline;
-using MegaCrit.Sts2.Core.Timeline.Epochs;
 using MegaCrit.Sts2.Core.Unlocks;
 
 namespace SpireTeam;
@@ -22,7 +21,7 @@ internal static class Unlocks
     private const int Limit = AscensionManager.maxAscensionAllowed;
 
     // The game takes a snapshot for character buttons, the local seat and the join
-    // request. Beta opens every epoch in this copy, stable only the character gates.
+    // request. Open every epoch in this copy.
     // Existing runs, timeline progress, achievements and win counters stay intact.
     [HarmonyPatch(typeof(UnlockState), MethodType.Constructor, new[] { typeof(ProgressState) })]
     private static class Roster
@@ -30,18 +29,10 @@ internal static class Unlocks
         static void Postfix(UnlockState __instance)
         {
             var epochs = __instance._unlockedEpochIds;
-#if STS2_BETA
             epochs.UnionWith(EpochModel.AllEpochIds);
-#else
-            epochs.Add(EpochModel.GetId<Silent1Epoch>());
-            epochs.Add(EpochModel.GetId<Regent1Epoch>());
-            epochs.Add(EpochModel.GetId<Necrobinder1Epoch>());
-            epochs.Add(EpochModel.GetId<Defect1Epoch>());
-#endif
         }
     }
 
-#if STS2_BETA
     private static IEnumerable<CodeInstruction> ReplaceCall(IEnumerable<CodeInstruction> instructions, string call, int value)
     {
         foreach (var instruction in instructions)
@@ -82,42 +73,20 @@ internal static class Unlocks
             ReplaceCall(ReplaceCall(instructions, "get_" + nameof(ProgressState.MaxMultiplayerAscension), Limit),
                 "get_" + nameof(ProgressState.MaxBlitzAscension), AscensionManager.maxAscensionAllowedBlitz);
     }
-#endif
 
     // The host computes the minimum of all seats on every join/leave. Set the
     // effective cap before the player is broadcast. AI seats inherit the host's cap.
     [HarmonyPatch(typeof(StartRunLobby), nameof(StartRunLobby.TryAddPlayerInFirstAvailableSlot))]
     private static class MultiplayerLimit
     {
-        // Parameter 1 is the standard cap on both builds. Beta has a separate Blitz cap.
-#if STS2_BETA
         // Set both, because a custom lobby can switch modes after everyone has joined.
         static void Prefix(ref int __1, ref int __2)
         {
             __1 = Limit;
             __2 = AscensionManager.maxAscensionAllowedBlitz;
         }
-#else
-        static void Prefix(StartRunLobby __instance, ref int __1)
-        {
-            if (__instance.GameMode == GameMode.Standard && __instance.NetService.Type == NetGameType.Host)
-                __1 = Limit;
-        }
-#endif
     }
 
-#if !STS2_BETA
-    [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.InitializeMultiplayerAsHost))]
-    private static class HostPreference
-    {
-        static void Postfix(NCharacterSelectScreen __instance)
-        {
-            // The panel originally read the earned cap before the lobby had any seats.
-            int preferred = SaveManager.Instance.Progress.PreferredMultiplayerAscension;
-            __instance._ascensionPanel.SetAscensionLevel(Math.Clamp(preferred, 0, Limit));
-        }
-    }
-#endif
 
     [HarmonyPatch(typeof(StartRunLobby), nameof(StartRunLobby.SetSingleplayerAscensionAfterCharacterChanged))]
     private static class SoloSelection
@@ -141,9 +110,6 @@ internal static class Unlocks
     private static class SoloEmbark
     {
         static int Allowed(CharacterStats stats, StartRunLobby lobby) =>
-#if !STS2_BETA
-            lobby.GameMode == GameMode.Standard &&
-#endif
             lobby.NetService.Type == NetGameType.Singleplayer
                 ? Limit : stats.MaxAscension;
 

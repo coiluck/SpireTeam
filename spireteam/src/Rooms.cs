@@ -65,9 +65,7 @@ internal sealed partial class Team
             attempted.Clear();
             selecting.Clear();
             extra.Clear();
-#if STS2_BETA
             tried.Clear();
-#endif
             eventAt = now + 550;
             Entry.Info($"Floor {Run.TotalFloor}: {room?.GetType().Name}");
         }
@@ -85,7 +83,7 @@ internal sealed partial class Team
 
         var acts = Manager.ActChangeSynchronizer;
         if (acts._readyPlayers.Count == Run.Players.Count &&
-            acts._readyPlayers[Run.GetPlayerSlotIndex(Human)] && !acts._readyPlayers[Run.GetPlayerSlotIndex(Bot)])
+            acts._readyPlayers[Run.GetPlayerSlotIndex(Human)] && !acts._readyPlayers[Seat])
         {
             Note(T("已准备进入下一幕", "Ready for next act"));
             Submit(new VoteToMoveToNextActAction(Bot, Run.CurrentActIndex));
@@ -185,11 +183,7 @@ internal sealed partial class Team
             }
             return false;
         }
-#if STS2_BETA
         int round = sync._currentRound;
-#else
-        int round = 0;
-#endif
         if (sync.GetPlayerVote(Bot).voteReceived || VotedIn(round)) return true;
         // Humans pick first. Leave their relics alone, and those of AI seats whose
         // vote may still be queued.
@@ -212,11 +206,7 @@ internal sealed partial class Team
         votedRound = round;
         Entry.Info($"Treasure vote player={Bot.NetId} index={index} wants={wanted?.Id.Entry} round={round}");
         Note(wanted == null ? T("没有剩余遗物，放弃选择", "No relic left, pass") : T("宝箱首选  ", "Chest vote  ") + Title(wanted));
-#if STS2_BETA
         Submit(new PickRelicAction(Bot, index, round));
-#else
-        Submit(new PickRelicAction(Bot, index));
-#endif
         return true;
     }
 

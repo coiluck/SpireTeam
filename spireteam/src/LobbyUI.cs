@@ -4,11 +4,9 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
-#if STS2_BETA
 using MegaCrit.Sts2.Core.Nodes.Screens.Blitz;
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
 using MegaCrit.Sts2.Core.Nodes.Screens.Dread;
-#endif
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Saves;
@@ -38,9 +36,7 @@ internal static partial class LobbyUI
         bar.AddThemeConstantOverride("separation", 10);
         var timer = new Timer { WaitTime = 0.12, Autostart = true }.Into(bar);
         void Align() => bar.Visible = MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance?.OpenModal == null
-#if STS2_BETA
             && !screen.GetChildren().Any(c => c is NBlitzInfoDisclaimer or NDreadInfoDisclaimer)
-#endif
             ;
         timer.Timeout += Align;
         Align();
@@ -68,7 +64,6 @@ internal static partial class LobbyUI
         static void Postfix(NCharacterSelectScreen __instance) => Open(__instance, () => __instance.Lobby);
     }
 
-#if STS2_BETA
     [HarmonyPatch(typeof(NBlitzScreen), nameof(NBlitzScreen.OnSubmenuOpened))]
     internal static class BlitzMenu
     {
@@ -86,7 +81,6 @@ internal static partial class LobbyUI
     {
         static void Postfix(NCustomRunScreen __instance) => Open(__instance, () => __instance.Lobby);
     }
-#endif
 
     static void Open(Control screen, Func<StartRunLobby?> current)
     {

@@ -241,6 +241,7 @@ namespace SpireTeam
     }
     internal sealed partial class Team(TestRun run, Services services, VoteMode mode, int seat = 1, VoteMode? events = null)
     {
+        private static int PickCost(object item) => 0;
         public TestRun Run { get; } = run;
         public Services Manager { get; } = services;
         public Services Host => Manager;

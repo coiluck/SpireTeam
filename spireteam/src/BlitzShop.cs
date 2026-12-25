@@ -1,4 +1,3 @@
-#if STS2_BETA
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -70,4 +69,3 @@ internal static class BlitzShop
         return normal.FirstOrDefault().Entry;
     }
 }
-#endif

@@ -5,11 +5,9 @@ using System.Threading.Tasks;
 using SpireHost.Driver;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.GameActions;
-using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Messages.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Messages.Game.Sync;
 using MegaCrit.Sts2.Core.Multiplayer.Transport;
-using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 
 namespace SpireTeam;
@@ -18,7 +16,6 @@ internal sealed partial class Team
 {
     private MerchantRoom? visitedShop;
 
-#if STS2_BETA
     private Task<bool>? purchase;
     private string? receipt;
     private MerchantRoom? leftShop;
@@ -26,7 +23,7 @@ internal sealed partial class Team
     // Blitz offers several free picks. Never repeat one that was cancelled.
     private readonly HashSet<MerchantEntry> tried = new();
 
-    // Beta waits for every seat to finish its own purchases and announce departure.
+    // The game waits for every seat to finish its own purchases and announce departure.
     // A purchase may suspend for a synchronized removal choice. Keep pumping the
     // normal prompt queue, then acknowledge the exit before casting a map vote.
     private bool FinishPurchase(MerchantRoom shop)
@@ -69,29 +66,20 @@ internal sealed partial class Team
         }
         return false;
     }
-#endif
 
     private bool Shop()
     {
         if (room is not MerchantRoom shop) return false;
-#if STS2_BETA
         if (visitedShop == shop) return FinishPurchase(shop);
         if (Purchasing()) return true;
         var sync = Manager.MerchantSynchronizer;
         if (sync._inventories.Count <= Seat) return true;
         if (SellingFoulPotions()) return true;
         var inv = sync.GetInventoryFor(Bot);
-#else
-        if (visitedShop == shop) return false;
-        var inv = shop.Inventories.FirstOrDefault(i => i.Player == Bot);
-        if (inv == null) return false;
-#endif
         MerchantEntry? item;
-#if STS2_BETA
         if (inv.IsBlitzShop)
             item = BlitzShop.Choose(Bot, inv, tried);
         else
-#endif
         {
             var ctx = new ShopContext { Inventory = inv };
             var d = new Decision(DecisionKind.Shop, null, Seat, context: ctx);
@@ -118,26 +106,14 @@ internal sealed partial class Team
                 ?? d.Actions.Select(a => a.Source.Object).OfType<MerchantEntry>().Where(e => PickCost(e) < PickRule.Ban)
                     .OrderByDescending(e => Rank(e) - PickCost(e)).FirstOrDefault();
         }
-#if STS2_BETA
         if (item is BlitzMerchantEntry picked) tried.Add(picked);
         else visitedShop = shop;
-#else
-        visitedShop = shop;
-#endif
         if (item == null)
         {
-#if STS2_BETA
-            if (!inv.IsBlitzShop)
-#endif
-            Note(T("离开商店，保留金币", "Leave shop and save gold"));
-#if STS2_BETA
+            if (!inv.IsBlitzShop) Note(T("离开商店，保留金币", "Leave shop and save gold"));
             return FinishPurchase(shop);
-#else
-            return false;
-#endif
         }
         Entry.Info($"Shop {item.GetType().Name} cost {item.Cost}");
-#if STS2_BETA
         if (item.Id is not { } id || item.Player != Bot || !item.IsStocked || !item.EnoughGold)
         {
             visitedShop = shop;
@@ -149,28 +125,6 @@ internal sealed partial class Team
         var message = new MerchantEntryPurchasedMessage { Location = Location, id = id };
         Host.BroadcastMessage(message, Bot.NetId, message.Mode.ToChannelId(), Bot.NetId);
         purchase = sync.PurchaseEntry(Bot, id);
-#else
-        // Stable distributes a purchase as gold loss plus reward, or a removal.
-        if (item is MerchantCardRemovalEntry && Bot.Deck.Cards.Any(c => c.IsRemovable))
-        {
-            Send(new MerchantCardRemovalMessage { Location = Location, goldCost = item.Cost });
-        }
-        else
-        {
-            RewardObtainedMessage reward;
-            if (item is MerchantRelicEntry { Model: { } relic })
-                reward = new() { rewardType = RewardType.Relic, relicModel = RelicModel.FromSerializable(relic.ToSerializable()), location = Location, wasSkipped = false };
-            else if (item is MerchantCardEntry { CreationResult.Card: { } card })
-                reward = new() { rewardType = RewardType.Card, cardModel = CardModel.FromSerializable(card.ToSerializable()), location = Location, wasSkipped = false };
-            else if (item is MerchantPotionEntry { Model: { } potion } && Bot.HasOpenPotionSlots)
-                reward = new() { rewardType = RewardType.Potion, potionModel = ModelDb.GetById<PotionModel>(potion.Id), location = Location, wasSkipped = false };
-            else return false;
-            Send(new GoldLostMessage { goldLost = item.Cost, location = Location });
-            Send(reward);
-        }
-        Note(PurchaseLabel(item));
-        nextThink = Godot.Time.GetTicksMsec() + 950;
-#endif
         return true;
     }
 }

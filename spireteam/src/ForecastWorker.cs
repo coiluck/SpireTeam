@@ -1,5 +1,4 @@
-﻿#if STS2_BETA
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -63,4 +62,3 @@ internal sealed class ForecastWorker : IDisposable
         });
     }
 }
-#endif

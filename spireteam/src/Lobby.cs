@@ -11,9 +11,7 @@ using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Multiplayer.Messages.Lobby;
 using MegaCrit.Sts2.Core.Multiplayer.Transport;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
-#if STS2_BETA
 using MegaCrit.Sts2.Core.Nodes.Screens.CustomRun;
-#endif
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Platform;
 using MegaCrit.Sts2.Core.Saves;
@@ -99,9 +97,7 @@ internal static class Lobby
     internal static bool IsBot(ulong id) => id >= BotId && id < BotId + Capacity;
     internal static bool HasBot(StartRunLobby lobby) => lobby.Players.Any(p => IsBot(p.id));
     internal static bool Supports(GameMode mode) => mode is GameMode.Standard
-#if STS2_BETA
         or GameMode.Blitz or GameMode.Dread
-#endif
         ;
     internal static bool CanEdit(StartRunLobby lobby) => Supports(lobby.GameMode) &&
         lobby.NetService is NetHostGameService { IsConnected: true } &&
@@ -110,9 +106,7 @@ internal static class Lobby
     internal static bool Supports(CharacterModel character) => character.Id.Entry switch
     {
         "IRONCLAD" or "SILENT" or "REGENT" or "NECROBINDER" or "DEFECT" => true,
-#if STS2_BETA
         "FOOL" => true,
-#endif
         _ => false
     };
 
@@ -198,7 +192,6 @@ internal static class Lobby
         static bool Prefix(NMultiplayerSubmenu __instance, SerializableRun run)
         {
             if (run.Players.Count(p => !IsBot(p.NetId)) != 1 || !run.Players.Any(p => IsBot(p.NetId))) return true;
-#if STS2_BETA
             if (run.IsCustomGame)
             {
                 var custom = __instance._stack.GetSubmenuType<NCustomRunLoadScreen>();
@@ -206,7 +199,6 @@ internal static class Lobby
                 __instance._stack.Push(custom);
                 return false;
             }
-#endif
             var screen = __instance._stack.GetSubmenuType<NMultiplayerLoadGameScreen>();
             screen.InitializeAsHost(CouchHost.Open(), run);
             __instance._stack.Push(screen);

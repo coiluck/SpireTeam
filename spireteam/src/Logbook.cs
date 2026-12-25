@@ -123,9 +123,7 @@ internal sealed partial class Team
 
     private static string PurchaseLabel(MerchantEntry item)
     {
-#if STS2_BETA
         if (item is BlitzMerchantEntry pick) return T("商店  ", "Shop  ") + pick.Title.GetFormattedText();
-#endif
         string chosen = item switch
         {
             MerchantCardEntry card => Title(card.CreationResult?.Card),
