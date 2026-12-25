@@ -39,7 +39,7 @@
 
 モデルの評価後、選べる代替があるときは「禁止」の候補を順位から外す。スキップできない場面で候補がすべて禁止でも、元の点数の順で1つ選べるので、進行が止まらない。モデルが動かないときの予備の判断にも、同じルールを反映する。
 
-| ファイル（`spiremate/src/`） | 変更 |
+| ファイル（`spireteam/src/`） | 変更 |
 |---|---|
 | `PickRules.cs` | ルールの読み書き、評価の参照、減点の計算 |
 | `RuleEditor.cs` | 編集画面 |
@@ -48,7 +48,7 @@
 | `Policy.cs`、`Decisions.cs` | 減点の受け渡しと適用、カード報酬 |
 | `Shop.cs`、`Rooms.cs`、`EventVoting.cs`、`Choices.cs`、`CardChoices.cs` | 各場面の品をルールに照合 |
 
-ルールは `%LOCALAPPDATA%\SpireMate\rules.json` に置く。既存の `settings.json` と分け、一方が壊れても他方を使えるようにする。品はゲーム内のIDで記録する。
+ルールは `%LOCALAPPDATA%\SpireTeam\rules.json` に置く。既存の `settings.json` と分け、一方が壊れても他方を使えるようにする。品はゲーム内のIDで記録する。
 
 ```json
 {

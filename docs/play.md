@@ -1,13 +1,13 @@
 # 遊び方
 
-画面の詳しい説明は、SpireMate付属の[説明書](../spiremate/docs/Play.md)（中国語）にある。ここには改造版で遊ぶときに必要なことだけを書く。
+画面の詳しい説明は、元になったSpireMateの[説明書](../spireteam/docs/Play.md)（中国語）にある。ここには改造版で遊ぶときに必要なことだけを書く。
 
 ## 準備
 
 | 人 | 必要なもの |
 |---|---|
 | ホスト | ゲーム v0.115.0、[改造版のMOD](mod.md#ビルドと導入) |
-| 友達 | ゲーム v0.115.0、ホストと同じSpireTeam版SpireMate |
+| 友達 | ゲーム v0.115.0、ホストと同じ版のSpireTeam |
 
 改造版では、進行状況に関係なく全キャラ、カード、レリック、ポーション、イベント、モードで遊べる。アセンションは通常とカスタムでA10、ブリッツでA5まで選べる。セーブの解放状況は書き換えないため、図鑑の「発見済み」やタイムラインは実際に遊んだ分だけ進む。開始済みのランには反映されない。
 
@@ -16,13 +16,13 @@
 
 ### 友達の導入手順（Windows）
 
-1. ホストから届いた[SpireTeamのリリース](https://github.com/coiluck/SpireTeam/releases)の「Assets」から `SpireTeam-P1-win64.zip` をダウンロードする。自動生成の「Source code」には導入用DLLが含まれない。
+1. ホストから届いた[SpireTeamのリリース](https://github.com/coiluck/SpireTeam/releases)の「Assets」から `SpireTeam-0.6.0-win64.zip` をダウンロードする。自動生成の「Source code」には導入用DLLが含まれない。
 2. Steamのライブラリで「Slay the Spire 2」を右クリックし、「管理」→「ローカルファイルを閲覧」を選ぶ。
 3. `SlayTheSpire2.exe` と同じ場所に `mods` フォルダーがなければ作る。
-4. ゲームを閉じ、既存の `mods\SpireMate` があればゲーム外に退避する。ZIPを展開して `SpireMate` フォルダーを丸ごと `mods` に入れる。`mods\SpireMate\SpireMateBeta.dll` があることを確認する。
+4. ゲームを閉じ、既存の `mods\SpireMate` や `mods\SpireTeam` があればゲーム外に退避する。旧名のSpireMateと同時に入れると二重に動く。ZIPを展開して `SpireTeam` フォルダーを丸ごと `mods` に入れる。`mods\SpireTeam\SpireTeam.dll` があることを確認する。
 5. ゲームを起動し、MODを有効にして再起動する。
 
-ゲストのPCにWSLやPythonの設定は不要。ホストには[予測用の環境](p1.md)が必要。公式版0.6.0のゲストには予測が表示されない。初戦は表示まで時間がかかる場合がある。
+ゲストのPCにWSLやPythonの設定は不要。ホストには[予測用の環境](p1.md)が必要。初戦は表示まで時間がかかる場合がある。
 
 Universalの戦闘中、敵のHPバーの斜線がAI全員で削る見込みのHPを示す。行動で予測は変わる。斜線がないときは計算中や予測できない場合もある。
 
@@ -71,4 +71,4 @@ F8で、AIの判断と待っている理由を確認できる。
 
 - **ゲームが更新された**: バージョンが合わないとAIは起動しない。遊ぶ前に全員のバージョンを確認する。続きから遊びたいセーブがあれば、対応版が出るまで進めずに残す。
 - **進行が止まった**: モード、階数、直前の操作を控え、ホストの `%APPDATA%\SlayTheSpire2\logs\godot.log` を残す。
-- **MODを前の版に戻す**: ゲームを閉じ、`backup/mod-blitz-20261220` の `SpireMateBeta.dll` をゲームの `mods\SpireMate` に上書きする。
+- **MODを前の版に戻す**: ゲームを閉じ、`mods\SpireTeam` を外して、退避しておいた旧版のフォルダーを `mods` に戻す。

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);CS0436;CS0618;MSB3277</NoWarn>
+    <GameDir Condition="'$(GameDir)'==''">D:\steam\steamapps\common\Slay the Spire 2</GameDir>
+    <Managed>$(GameDir)\data_sts2_windows_x86_64</Managed>
+    <DefineConstants>$(DefineConstants);STS2_BETA</DefineConstants>
+    <Refs>../../.work/refs</Refs>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Harness.cs;../Game/*.cs;../../vendor/Encoder/IgnoresAccessChecksTo.cs"/>
+    <Reference Include="SpireTeam" HintPath="$(Refs)/SpireTeam.dll" Private="false"/>
+    <Reference Include="sts2" HintPath="$(Refs)/sts2.dll" Private="false"/>
+    <Reference Include="GodotSharp" HintPath="$(Managed)/GodotSharp.dll" Private="false"/>
+    <Reference Include="0Harmony" HintPath="$(Managed)/0Harmony.dll" Private="false"/>
+    <None Include="SpireTeamHarness.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

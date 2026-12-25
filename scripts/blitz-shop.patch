@@ -11,7 +11,7 @@
 -            int best = -1;
 -            int priority = -1;
 -            for (int i = 0; i < entries.Count && inventory.BlitzChoicesRemaining > 0; i++)
-+            var best = SpireMate.BlitzShop.Choose(player, inventory, state.Tried);
++            var best = SpireTeam.BlitzShop.Choose(player, inventory, state.Tried);
 +            if (best != null)
              {
 -                if (entries[i] is not BlitzMerchantEntry item || item.IsCursed ||

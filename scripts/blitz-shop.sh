@@ -9,7 +9,7 @@ run=$(mktemp -d "$PWD/blitz-shop.XXXXXX")
 echo "$run"
 cp -a host "$run/host"
 patch -d "$run" -p1 < "$root/scripts/blitz-shop.patch"
-{ echo "#define STS2_BETA"; cat "$root/spiremate/src/BlitzShop.cs"; } > "$run/host/SpireHost.Driver.Rooms/BlitzShop.cs"
+{ echo "#define STS2_BETA"; cat "$root/spireteam/src/BlitzShop.cs"; } > "$run/host/SpireHost.Driver.Rooms/BlitzShop.cs"
 dotnet build "$run/host/SpireHost/SpireHost.csproj" -c Release
 sed "s|{repo}/host/out/|{repo}/${run##*/}/host/out/|g" phase3/blitz.toml > "$run/adaptive.toml"
 cd py

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# SpireMateのv0.115.0用DLLだけをビルドする。重みと起動用DLLは公式v0.6.0のものを使う。
+# SpireTeamのDLLをビルドする。重みはSpireMate公式v0.6.0のものを使う。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 game=${1:-"/mnt/d/AppFolder/steam/steamapps/common/Slay the Spire 2"}
-cd "$root/spiremate"
+cd "$root/spireteam"
 export DOTNET_ROOT="$root/sdk" PATH="$root/sdk:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 export CUDA_VISIBLE_DEVICES=
 official=.work/official/x/SpireMate
@@ -27,13 +27,12 @@ for code in Path(".work/neural").glob("Net_*.g.cs"):
     code.write_text(text, "utf-8")
 PY
 
-mkdir -p .work/refs/beta bin/Release/net9.0
-cp "$official/SpireMate.dll" bin/Release/net9.0/
+mkdir -p .work/refs
 dotnet build tools/Publicizer/Publicizer.csproj -c Release
 publicize=tools/Publicizer/bin/Release/net9.0/Publicizer.dll
-dotnet "$publicize" "$game/data_sts2_windows_x86_64/sts2.dll" .work/refs/beta/sts2.dll --expect-sha256 "$sha"
-options=(-c Release "-p:GameDir=$game" -p:Beta=true)
-dotnet build SpireMate.csproj "${options[@]}"
-dotnet "$publicize" bin/Beta/net9.0/SpireMateBeta.dll .work/refs/beta/SpireMateBeta.dll
-dotnet build tests/Driver/SpireMateHarness.csproj "${options[@]}"
+dotnet "$publicize" "$game/data_sts2_windows_x86_64/sts2.dll" .work/refs/sts2.dll --expect-sha256 "$sha"
+options=(-c Release "-p:GameDir=$game")
+dotnet build SpireTeam.csproj "${options[@]}"
+dotnet "$publicize" bin/Release/net9.0/SpireTeam.dll .work/refs/SpireTeam.dll
+dotnet build tests/Driver/SpireTeamHarness.csproj "${options[@]}"
 dotnet run --project tests/Voting/VoteChecks.csproj -c Release

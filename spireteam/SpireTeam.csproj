@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/SpireTeam</PathMap>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>$(NoWarn);CS0436;CS0618;MSB3277</NoWarn>
+    <Version>0.6.0</Version>
+    <DefineConstants>$(DefineConstants);STS2_BETA</DefineConstants>
+    <GameDir Condition="'$(GameDir)'==''">D:\steam\steamapps\common\Slay the Spire 2</GameDir>
+    <Managed>$(GameDir)\data_sts2_windows_x86_64</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs;vendor/Encoder/**/*.cs;.work/neural/*.g.cs"/>
+    <Compile Include="forecast/Snap.cs;forecast/Request.cs"/>
+    <EmbeddedResource Include="engine/vocab/vocab.json" LogicalName="SpireTeam.vocab.json"/>
+    <Reference Include="sts2" HintPath=".work/refs/sts2.dll" Private="false"/>
+    <Reference Include="GodotSharp" HintPath="$(Managed)/GodotSharp.dll" Private="false"/>
+    <Reference Include="0Harmony" HintPath="$(Managed)/0Harmony.dll" Private="false"/>
+    <None Include="SpireTeam.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <Target Name="CheckActors" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('.work/neural/Net_FOOL.g.cs') Or !Exists('.work/neural/Net_UNIVERSAL.g.cs')" Text="Generate all seven actors with python tools/prepare_engine.py before building."/>
+  </Target>
+</Project>
+
