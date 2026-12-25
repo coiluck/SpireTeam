@@ -7,7 +7,7 @@
     <PathMap>$(MSBuildProjectDirectory)=/SpireTeam</PathMap>
     <EnableDefaultItems>false</EnableDefaultItems>
     <NoWarn>$(NoWarn);CS0436;CS0618;MSB3277</NoWarn>
-    <Version>0.6.0</Version>
+    <Version>0.1.0</Version>
     <DefineConstants>$(DefineConstants);STS2_BETA</DefineConstants>
     <GameDir Condition="'$(GameDir)'==''">D:\steam\steamapps\common\Slay the Spire 2</GameDir>
     <Managed>$(GameDir)\data_sts2_windows_x86_64</Managed>
