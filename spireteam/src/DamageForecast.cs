@@ -19,6 +19,7 @@ internal static class DamageForecast
 {
     internal const byte Notice = 8;
     private static ForecastWorker? worker;
+    private static string? backend;
     private static CombatReplay? replay;
     private static byte[]? initial;
     private static CombatState? combat;
@@ -157,7 +158,15 @@ internal static class DamageForecast
         }
         if (worker != null)
         {
-            if (worker.Ready.IsCompleted) worker.Ready.GetAwaiter().GetResult();
+            if (worker.Ready.IsCompleted)
+            {
+                worker.Ready.GetAwaiter().GetResult();
+                if (backend != worker.Backend)
+                {
+                    backend = worker.Backend;
+                    Entry.Info($"Forecast backend {backend}");
+                }
+            }
             else if (now - started > 60000) throw new TimeoutException("Forecast startup");
             if (pending is { IsCompleted: false } && now - started > 5000)
                 throw new TimeoutException("Forecast worker");

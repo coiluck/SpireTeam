@@ -41,6 +41,7 @@ def collect(folder: Path) -> str:
     (folder / "NOTICE.txt").write_text(notice(), "utf-8", newline="\n")
     models = folder / "models"
     models.mkdir()
+    shutil.copyfile(ROOT / ".work/forecast/forecast.zip", models / "forecast.zip")
     for path, fingerprint in checked_models():
         if fingerprint.encode("utf-16-le") not in binary:
             raise ValueError(f"{path.name} differs from the compiled model. Rebuild the mod.")
@@ -81,9 +82,12 @@ def main():
         if content.exists():
             expected = {x.relative_to(folder) for x in folder.rglob("*")}
             actual = {x.relative_to(content) for x in content.rglob("*")}
-            if actual != expected or any(x.is_symlink() or x.is_junction() for x in [content.parent, content, *content.rglob("*")]):
+            if actual | {Path("models/forecast.zip")} != expected or any(x.is_symlink() or x.is_junction() for x in [content.parent, content, *content.rglob("*")]):
                 raise ValueError(f"Unexpected files or links in {content}. Build into a fresh directory.")
         shutil.copytree(folder, content, dirs_exist_ok=True)
+        gpu = "SpireTeam-GPU.tar.gz"
+        shutil.copyfile(ROOT / ".work/forecast" / gpu, dest / gpu)
+        (dest / (gpu + ".sha256")).write_text(f"{digest(dest / gpu)}  {gpu}\n", "ascii")
         for name in (filename, filename + ".sha256", "SHA256SUMS.txt"):
             (work / name).replace(dest / name)
         print(f"{sha}  {filename}\nSteam content: {content}")

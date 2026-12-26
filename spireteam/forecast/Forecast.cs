@@ -26,6 +26,11 @@ internal static class Forecast
     internal static int Serve(HostSession session)
     {
         var player = new McrReplayer(session.Pump);
+#if WINDOWS_FORECAST
+        // SpireHost redirects Console.Out to stderr. The mod reads the protocol from stdout.
+        Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true });
+        WindowsPolicy.Load();
+#endif
         Console.WriteLine("READY");
         while (Console.ReadLine() is string line)
         {
@@ -61,7 +66,11 @@ public sealed partial class McrReplayer
         var enemies = state.Enemies.ToDictionary(c => c, c => c.CurrentHp);
         var host = HostSession.Current!;
         var ctx = new RunContext(host, new RunDriver(host), new EpisodeSpec(), new EpisodeOptions(), run, "forecast");
+#if WINDOWS_FORECAST
+        var enc = WindowsPolicy.Encoder;
+#else
         var enc = ObsRuntime.NewEncoder(ObsModule.Current!);
+#endif
         enc.Options = EncoderOptions.FromResetFlags(15131, 0, -1);
         foreach (int i in input.Away ?? []) // disconnected: the live game offers this seat nothing
             rm.ActionQueueSet._actionQueues.First(q => q.ownerId == run.Players[i].NetId).isCancellingCombatActions = true;
@@ -83,8 +92,12 @@ public sealed partial class McrReplayer
                 return;
             }
             enc.EncodeDecision(dec, 1, j, 0);
+#if WINDOWS_FORECAST
+            int row = WindowsPolicy.Choose(enc.Payload.ToArray(), rows);
+#else
             Console.WriteLine("OBS " + string.Join(",", rows) + " " + Convert.ToBase64String(enc.Payload));
             int row = int.Parse(Console.ReadLine()!);
+#endif
             if (!rows.Contains(row)) throw new Exception("invalid choice");
             var a = dec.Actions[row];
             if (a.Verb == Verb.EndTurn) { cm._turnState!.PlayersReadyToEndTurn.Add(run.Players[a.Seat]); continue; }

@@ -2,15 +2,33 @@
 
 **対応環境はWindows x64、Slay the Spire 2 v0.115.0、SpireTeam 0.1.0。** 全員が同じゲーム版とMODを使う。
 
-現時点でホストになれるのは、攻撃予測用のUbuntu環境を設定した開発用PCのみ。ゲスト側ではUbuntuやPythonの設定は不要。別PCからのSteam経由の参加は未検証。将来はホストもゲストもMODの導入だけで予測を利用できるようにする予定。
+ホストもゲストも通常のZIPだけで遊べる。攻撃予測はホストが計算し、ゲストに結果を送る。Windows版は.NETとONNX Runtimeを同梱しており、UbuntuやPythonの導入は不要。別PCからのSteam経由の参加は未検証。
 
-## ゲストの導入手順
+## 導入手順
 
-1. ホストから `SpireTeam-0.1.0-win64.zip` を受け取り、ゲームを終了する。
+1. `SpireTeam-0.1.0-win64.zip` を用意し、ゲームを終了する。
 2. Steamのライブラリでゲームを右クリックし、「管理」→「ローカルファイルを閲覧」を選ぶ。
 3. `SlayTheSpire2.exe` と同じ場所に `mods` フォルダーを作る。すでにある場合はそのまま使い、旧版の `SpireTeam` や `SpireMate` はゲーム外に退避する。
 4. ZIP内の `SpireTeam` フォルダーを丸ごと `mods` に入れる。`mods\SpireTeam\SpireTeam.json` があれば配置は完了。
-5. ゲームを起動してMODを有効にし、再起動してホストのロビーに参加する。
+5. ゲームを起動してMODを有効にし、再起動する。ゲストはホストのロビーに参加する。
+
+## 攻撃予測の自動選択
+
+ホストがAIと遊ぶときにWSLのGPU版を優先する。環境がない場合、起動に失敗した場合、または25秒以内に準備できない場合はゲーム終了までWindows版を使う。Windows版は初回にゲームから必要なデータを取り出し、`%LOCALAPPDATA%\SpireTeam\forecast` に保存する。準備中もプレイできる。エンジンによって予測が少し異なる場合がある。
+
+### GPU版の追加導入（ホストのみ、任意）
+
+NVIDIA GPU、CUDAが使えるWSL 2のUbuntu-22.04、Ubuntu側の `uv` が必要。ゲームを終了し、同じリリースの `SpireTeam-GPU.tar.gz` があるフォルダーでUbuntuのBashから以下を実行する。ゲームのパスは自分の環境に合わせる。PythonとPyTorchなどの導入に数GBの空き容量が必要。
+
+```bash
+dest="$HOME/.local/share/spireteam"
+mkdir -p "$HOME/.local/share"
+mkdir "$dest" &&
+  tar -xzf SpireTeam-GPU.tar.gz -C "$dest" &&
+  bash "$dest/setup.sh" "/mnt/d/AppFolder/steam/steamapps/common/Slay the Spire 2"
+```
+
+`READY` が出たら次回起動から自動で使われる。更新や再導入の前に `~/.local/share/spireteam` を別名に退避する。Windows版に固定する場合は環境変数 `SPIRETEAM_FORECAST` を `windows` にしてゲームを起動する。自動選択に戻すには変数を削除して再起動する。
 
 ## ホストがゲームを始める
 

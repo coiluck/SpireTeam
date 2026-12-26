@@ -1,64 +1,134 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 using SpireHost.Replay;
 
 namespace SpireTeam;
 
 internal sealed class ForecastWorker : IDisposable
 {
-    private readonly Process process = new()
-    {
-        StartInfo = new("wsl.exe", "-d Ubuntu-22.04 --cd ~ -e spireteam/venv/bin/python spireteam/forecast/serve.py")
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
-            RedirectStandardOutput = true, RedirectStandardError = true, StandardInputEncoding = new UTF8Encoding(false)
-        }
-    };
-    private string? error;
-    internal Task Ready { get; }
+    private static volatile bool windowsOnly = Environment.GetEnvironmentVariable("SPIRETEAM_FORECAST") == "windows";
+    private readonly CancellationTokenSource stop = new();
+    private readonly Task<Process> ready;
+    private bool wsl;
+    internal string Backend => wsl ? "WSL CUDA" : "Windows ONNX";
+    internal Task Ready => ready;
 
-    internal ForecastWorker()
+    internal ForecastWorker() => ready = Task.Run(Start);
+
+    private static bool Installed()
     {
-        process.ErrorDataReceived += (_, e) => { if (e.Data != null) error = e.Data; };
-        process.Start();
-        process.BeginErrorReadLine();
-        Ready = WaitReady();
+        if (!OperatingSystem.IsWindows()) return false;
+        using var distros = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
+        if (distros == null) return false;
+        foreach (var id in distros.GetSubKeyNames())
+        {
+            using var distro = distros.OpenSubKey(id);
+            if (distro?.GetValue("DistributionName") as string == "Ubuntu-22.04") return true;
+        }
+        return false;
     }
 
-    private async Task WaitReady()
+    private async Task<Process> Start()
     {
-        while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is string line)
-            if (line == "READY") return;
-        throw new IOException(error ?? "Forecast worker did not start");
+        if (!windowsOnly)
+        {
+            try
+            {
+                if (Installed())
+                {
+                    var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"));
+                    foreach (var arg in new[] { "-d", "Ubuntu-22.04", "--cd", "~", "-e", "sh", "-c",
+                        "d=.local/share/spireteam; [ -f $d/installed ] || d=spireteam; exec $d/venv/bin/python $d/forecast/serve.py" })
+                        info.ArgumentList.Add(arg);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(25));
+                    var process = await Launch(info, timeout.Token);
+                    wsl = true;
+                    return process;
+                }
+            }
+            catch (Exception e) when (!stop.IsCancellationRequested)
+            {
+                Debug.WriteLine(e);
+            }
+            stop.Token.ThrowIfCancellationRequested();
+            windowsOnly = true;
+        }
+        var windows = await WindowsForecast.Prepare(Policy.DirectoryPath,
+            Path.GetDirectoryName(Environment.ProcessPath!)!, stop.Token);
+        return await Launch(windows, stop.Token);
+    }
+
+    private static async Task<Process> Launch(ProcessStartInfo info, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true;
+        info.StandardInputEncoding = new UTF8Encoding(false);
+        var process = new Process { StartInfo = info };
+        string? error = null;
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null && (error?.Length ?? 0) < 4096) error += e.Data + "\n"; };
+        process.Start();
+        try
+        {
+            process.BeginErrorReadLine();
+            while (await process.StandardOutput.ReadLineAsync().WaitAsync(token) is string line)
+                if (line == "READY") return process;
+            throw new IOException(error ?? "Forecast worker did not start");
+        }
+        catch
+        {
+            Close(process);
+            throw;
+        }
     }
 
     internal Task<string> Predict(Request request) => Task.Run(async () =>
     {
-        using var buffer = new MemoryStream();
-        using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, true))
-            gzip.Write(Encoding.UTF8.GetBytes(request.Encode()));
-        await process.StandardInput.WriteLineAsync(Convert.ToBase64String(buffer.GetBuffer(), 0, (int)buffer.Length));
-        var line = await process.StandardOutput.ReadLineAsync();
-        if (line == null) throw new IOException(error ?? "Forecast worker exited");
-        if (!line.StartsWith("RESULT ")) throw new InvalidDataException(line);
-        return line[7..];
+        var process = await ready;
+        string input = request.Encode();
+        if (wsl)
+        {
+            using var buffer = new MemoryStream();
+            using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, true))
+                gzip.Write(Encoding.UTF8.GetBytes(input));
+            input = Convert.ToBase64String(buffer.GetBuffer(), 0, (int)buffer.Length);
+        }
+        await process.StandardInput.WriteLineAsync(input);
+        while (await process.StandardOutput.ReadLineAsync() is string line)
+        {
+            if (line.StartsWith("RESULT ")) return line[7..];
+            if (line.StartsWith("FAIL ")) throw new InvalidDataException(line);
+        }
+        throw new IOException("Forecast worker exited");
     });
+
+    private static void Close(Process process)
+    {
+        try
+        {
+            process.StandardInput.Close();
+            if (!process.WaitForExit(2000)) process.Kill(true);
+        }
+        catch (Exception e) { Debug.WriteLine(e); }
+        finally { process.Dispose(); }
+    }
 
     public void Dispose()
     {
-        _ = Task.Run(() =>
+        stop.Cancel();
+        _ = Task.Run(async () =>
         {
-            try
-            {
-                process.StandardInput.Close();
-                if (!process.WaitForExit(2000)) process.Kill(true);
-            }
+            try { Close(await ready); }
             catch (Exception e) { Debug.WriteLine(e); }
-            finally { process.Dispose(); }
+            finally { stop.Dispose(); }
         });
     }
 }

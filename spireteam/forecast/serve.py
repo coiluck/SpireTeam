@@ -7,7 +7,7 @@ import subprocess
 import sys
 from dataclasses import replace
 
-root = Path.home() / "spireteam"
+root = Path(__file__).resolve().parents[1]
 os.chdir(root / "py")
 sys.path.insert(0, os.getcwd())
 import numpy as np
@@ -16,11 +16,12 @@ from spire.model import packed_layout
 from spire.tokenize import BatchShape
 from spire.actor import TorchPolicy
 from spire.evalpanel import load_policy_net
-from spire.host import real_host_spec
 from spire.proto import parse_frame
 
-spec = real_host_spec("configs/hosts/linux_search.toml")
-net, tok, version, _ = load_policy_net("../universal115.pt", weights="ema", vocab_path=spec.vocab, catalog_path=spec.catalog)
+if not torch.cuda.is_available():
+    sys.exit("WSL CUDA unavailable")
+vocab = root / "forecast/vocab"
+net, tok, version, _ = load_policy_net("../universal115.pt", weights="ema", vocab_path=vocab/"vocab.json", catalog_path=vocab/"catalog.json")
 tok.config = replace(tok.config, removal_rule=True, removal_ratings="configs/removal-ratings.json",
                      rules_mode="free", commit_select=True)
 net.rules_mode = "free"

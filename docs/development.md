@@ -29,14 +29,22 @@ wsl -d Ubuntu-22.04 -e python3 spireteam/forecast/build.py
 ## 配布と導入
 
 1. 配布ごとに `spireteam/SpireTeam.csproj` と `spireteam/SpireTeam.json` の版を揃えて更新し、上記のビルドを行う。ゲームは参加時にMODのIDと版を照合する。
-2. 次のコマンドで配布物を生成し、DLL・マニフェスト・重み・ライセンスとチェックサムを確認する。
+2. Ubuntu-22.04のリポジトリ直下で以下を実行する。既存の評価環境（PyTorch 2.8、v0.115.0用のホストと重み）を使用する。ゲーム由来のDLL、英語テキストとカタログは利用者の環境で準備する。
+
+```bash
+uv pip install --target /tmp/spireteam-export-deps --python ~/spireteam/venv/bin/python onnx==1.24.0 onnxruntime==1.24.4
+PYTHONPATH=/tmp/spireteam-export-deps ~/spireteam/venv/bin/python spireteam/forecast/export_onnx.py
+python3 spireteam/forecast/bundle.py
+```
+
+続いてPowerShellで配布物を生成し、チェックサムを確認する。
 
 ```powershell
 python spireteam/tools/Package.py
 python spireteam/tests/smoke.py
 ```
 
-3. `spireteam/dist/SpireTeam-<版>-win64.zip` を全員に配布する。ホストも同じZIPから[導入手順](play.md#ゲストの導入手順)に従って更新する。予測用のWSL環境はZIPに含まれない。
+3. `spireteam/dist/SpireTeam-<版>-win64.zip` を全員に配布する。ホストも同じZIPから[導入手順](play.md#導入手順)に従って更新する。希望者には同じビルドの `SpireTeam-GPU.tar.gz` も渡す。WSL版は追加パッケージを優先し、未導入なら従来の `~/spireteam` を探す。
 
 ## 隔離テスト
 

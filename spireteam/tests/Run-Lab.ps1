@@ -77,7 +77,7 @@ if ($FromPackage) {
     $version = (Get-Content "$root\SpireTeam.json" -Raw -Encoding UTF8 | ConvertFrom-Json).version
     $content = Join-Path $root "dist\Steam-$version\content"
     Copy-Item "$content\SpireTeam.dll","$content\SpireTeam.json","$content\NOTICE.txt" -Destination $mods -Force
-    Copy-Item "$content\models\*.safetensors" -Destination $modelFolder -Force
+    Copy-Item "$content\models\forecast.zip","$content\models\*.safetensors" -Destination $modelFolder -Force
 } else {
     Copy-Item "$root\.work\neural\*.safetensors" -Destination $modelFolder -Force
     Copy-Item "$root\bin\Release\net9.0\SpireTeam.dll","$root\SpireTeam.json" $mods -Force

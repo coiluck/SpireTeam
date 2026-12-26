@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +21,24 @@ def check(dist: Path):
     content = dist / f"Steam-{version}/content"
     expected = {f"models/{r}.safetensors" for r in ROLES} | {"SpireTeam.dll", "SpireTeam.json", "NOTICE.txt"}
     hashes = {"models/" + path.name: sha for path, sha in checked_models()}
+    expected.add("models/forecast.zip")
+    hashes["models/forecast.zip"] = digest(ROOT / ".work/forecast/forecast.zip")
+    gpu = dist / "SpireTeam-GPU.tar.gz"
+    gpu_hash = digest(gpu)
+    if (gpu_hash != digest(ROOT / ".work/forecast" / gpu.name)
+            or (dist / (gpu.name + ".sha256")).read_text("ascii").split() != [gpu_hash, gpu.name]):
+        raise ValueError("GPU archive digest mismatch")
+    with tarfile.open(gpu) as archive:
+        linux = set(archive.getnames())
+    with zipfile.ZipFile(content / "models/forecast.zip") as archive:
+        windows = set(archive.namelist())
+    if not {"forecast/SpireHost.dll", "forecast/serve.py", "setup.sh", "universal115.pt", "runtime.tar.gz"} <= linux:
+        raise ValueError("Incomplete WSL worker")
+    if not {"dotnet.exe", "SpireHost.dll", "onnxruntime.dll", "actor.onnx", "actor.json", "assemblies.txt"} <= windows:
+        raise ValueError("Incomplete Windows worker")
+    for name in windows | linux:
+        if Path(name).name in {"sts2.dll", "GodotSharp.dll", "catalog.json", "fair-localization-eng.json"}:
+            raise ValueError("Unexpected game data " + name)
     hashes.update({"SpireTeam.dll": digest(ROOT / "bin/Release/net9.0/SpireTeam.dll"),
                    "SpireTeam.json": digest(manifest),
                    "NOTICE.txt": hashlib.sha256(notice().encode()).hexdigest()})
