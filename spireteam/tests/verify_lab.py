@@ -265,11 +265,19 @@ def check(args):
     require(len(logs) == args.humans, "Missing game log")
     host = next(log for role, log in logs.items() if not role.startswith("client"))
     if args.scenario == "leave-rewards":
+        require(args.floors >= 4, "Use -Floors 4 to leave the boss on floor 3")
+        vote = ("LAB proceeding in Blitz with rewards still open" if args.blitz
+                else "LAB voting with rewards still open")
+        ready = "LAB ready for next act after floor 3 with rewards still open"
         for log in logs.values():
-            match(r"LAB voting with rewards still open", log)
-        after_vote = host.split("LAB voting with rewards still open", 1)[1]
-        require(after_vote.count("[SpireTeam] Reward CardReward") >= args.mates,
-                "AI did not take card rewards after map votes")
+            vote_end = match(vote, log).end()
+            match(ready, log[vote_end:])
+
+        after_vote = host.split(vote, 1)[1]
+        regular, boss = after_vote.split(ready, 1)
+        card = "[SpireTeam] Reward CardReward"
+        require(regular.count(card) >= args.mates, "Missing AI card rewards after the map vote")
+        require(boss.count(card) >= args.mates, "Missing AI card rewards after next-act readiness")
     if args.scenario == "foul":
         def shop_state(log):
             return sorted(re.findall(r"LAB foul exit (\d+) gold=(\d+) foul=0 relics=(\w+,\w+)", log))
@@ -344,7 +352,8 @@ def check(args):
     require(len(entries) == int(count) and digest(entries) == checksum, "History incomplete at vanilla checkpoint")
     if args.scenario in {"rolls", "early", "shortage", "empty", "rounds"}:
         verify_chests(args, host, logs, entries)
-    if args.blitz and not args.resume:
+    # The reward fixture goes straight from a regular fight to the boss, without a shop.
+    if args.blitz and not args.resume and args.scenario != "leave-rewards":
         verify_blitz(host)
     if args.scenario == "split":
         verify_split(args, host, logs)

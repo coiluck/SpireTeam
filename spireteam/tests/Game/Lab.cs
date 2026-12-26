@@ -53,6 +53,16 @@ internal static class Lab
             }
             if (scenario is "rolls" or "empty" or "shortage" or "early" or "rounds") { __result = RoomType.Treasure; return; }
             if (scenario == "split") { __result = RoomType.Event; return; }
+            if (scenario == "leave-rewards")
+            {
+                __result = __instance.DebugOnlyGetState()!.ActFloor switch
+                {
+                    2 => RoomType.Monster,
+                    3 => RoomType.Boss,
+                    _ => __result
+                };
+                return;
+            }
             if (scenario is "removal" or "foul" && __instance.DebugOnlyGetState()!.ActFloor == 1) { __result = RoomType.Shop; return; }
             if (scenario == "special" && __instance.DebugOnlyGetState()!.ActFloor <= 2)
             {
@@ -67,6 +77,18 @@ internal static class Lab
             };
         }
     }
+
+    // Keep the focus on the act change by shortening the boss fight.
+    [HarmonyPatch(typeof(CombatState), nameof(CombatState.CreateCreature))]
+    static class WeakBoss
+    {
+        static void Postfix(CombatState __instance, CombatSide side, MegaCrit.Sts2.Core.Entities.Creatures.Creature __result)
+        {
+            if (CommandLineHelper.GetValue("scenario") == "leave-rewards" && side == CombatSide.Enemy &&
+                __instance.Encounter?.RoomType == RoomType.Boss) __result.SetCurrentHpInternal(1);
+        }
+    }
+
     // Exercise the same path as an empty chest or a reduced offer, without modifying
     // the game's vote, award, or inventory logic.
     [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Hooks.Hook), "ShouldGenerateTreasure")]
@@ -756,7 +778,8 @@ internal static class Lab
                 if (advanced != fight)
                 {
                     advanced = fight;
-                    Entry.Info($"LAB ready for next act after floor {run.TotalFloor}");
+                    Entry.Info($"LAB ready for next act after floor {run.TotalFloor}" +
+                        (rewards.rewardsStack.Count > 0 ? " with rewards still open" : ""));
                     rm.ActChangeSynchronizer.SetLocalPlayerReady();
                 }
                 return;
@@ -852,6 +875,7 @@ internal static class Lab
             if (rm.MapSelectionSynchronizer.GetVote(me) == null)
             {
                 if (run.CurrentRoom is MerchantRoom) ViewerProbe.Snap("blitz-shop");
+                if (leaveRewards) Entry.Info("LAB proceeding in Blitz with rewards still open");
                 rm.Proceed();
             }
             next = now + 600;

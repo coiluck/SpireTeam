@@ -6,6 +6,7 @@ using HarmonyLib;
 using SpireHost.Driver;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.TreasureRelicPicking;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
@@ -130,6 +131,20 @@ internal sealed partial class Team
         }
     }
 
+    private bool IsChoosingRewards(Player player)
+    {
+        var rewards = Manager.RewardsSetSynchronizer;
+        if (rewards.GetRewardStateForPlayer(player).rewardsStack.Count == 0) return false;
+
+        // Players can leave rewards behind by advancing to the next act or voting on the map.
+        var acts = Manager.ActChangeSynchronizer;
+        if (acts._readyPlayers[Run.GetPlayerSlotIndex(player)]) return false;
+
+        var map = Manager.MapSelectionSynchronizer;
+        return map._acceptingVotesFromSource != Run.MapLocation ||
+               map.GetVote(player)?.mapGenerationCount != map.MapGenerationCount;
+    }
+
     private bool Rewards()
     {
         var stack = Manager.RewardsSetSynchronizer.GetRewardStateForPlayer(Bot).rewardsStack;
@@ -145,13 +160,7 @@ internal sealed partial class Team
             return true;
         }
         var reward = set.Rewards[index];
-        if (reward is CardReward)
-        {
-            var map = Manager.MapSelectionSynchronizer;
-            if (Humans.Any(p => Manager.RewardsSetSynchronizer.GetRewardStateForPlayer(p).rewardsStack.Count > 0 &&
-                (map._acceptingVotesFromSource != Run.MapLocation ||
-                 map.GetVote(p)?.mapGenerationCount != map.MapGenerationCount))) return true;
-        }
+        if (reward is CardReward && Humans.Any(IsChoosingRewards)) return true;
         attempted.Add(reward);
         waitRewardUntil = Godot.Time.GetTicksMsec() + 500;
         Entry.Info($"Reward {reward.GetType().Name}");
