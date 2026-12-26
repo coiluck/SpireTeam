@@ -37,7 +37,22 @@
              onChecksum = OnChecksum;
              tracker.ChecksumGenerated += onChecksum;
              // (PreloadManager.LoadRunAssets / LoadActAssets / NRun.Create are presentation; not run headlessly)
-@@ -372,6 +373,11 @@
+@@ -325,7 +326,13 @@
+             Task enter;
+             try
+             {
+-                if (file.MapNode)
++                if (Forecast.Input is { } input)
++                {
++                    var enc = ModelDb.GetById<EncounterModel>(input.Board.Encounter).ToMutable();
++                    runState.ActFloor = input.Board.ActFloor;
++                    enter = rm.EnterRoomDebug(enc.RoomType, input.Board.PointType, enc);
++                }
++                else if (file.MapNode)
+                 {
+                     // NMultiplayerTest.cs:428 (map-node combat; the save has no PreFinishedRoom)
+                     enter = rm.LoadIntoLatestMapCoord(AbstractRoom.FromSerializable(replay.serializableRun.PreFinishedRoom, runState));
+@@ -372,6 +379,11 @@
              Wait(() => !rm.ActionExecutor.IsPaused, "executor unpaused");
  
              _altered = false;
@@ -49,7 +64,7 @@
              InjectAll(rm, runState, replay);
              if (_opt.AlterEventIndex >= 0 && !_altered)
              {
-@@ -460,9 +466,9 @@
+@@ -460,9 +472,9 @@
          {
              throw new ReplayStepException("error", $"modelIdHash {r.modelIdHash} != host {ModelIdSerializationCache.Hash}", null);
          }
@@ -73,3 +88,15 @@
    </ItemGroup>
  
  </Project>
+--- a/SpireHost.Obs/Vocab/Templates.cs
++++ b/SpireHost.Obs/Vocab/Templates.cs
+@@ -50,7 +50,8 @@
+     public string[] PrintedVars(AbstractModel model)
+     {
+         ModelId id = model.Id;
+-        if (_byModel.TryGetValue(id, out string[]? v))
++        // Shrink changes stack type with its amount, so the printed variables can change.
++        if (model is not MegaCrit.Sts2.Core.Models.Powers.ShrinkPower && _byModel.TryGetValue(id, out string[]? v))
+         {
+             return v;
+         }

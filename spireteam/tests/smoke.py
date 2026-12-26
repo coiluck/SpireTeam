@@ -28,10 +28,23 @@ def check(dist: Path):
     if (gpu_hash != digest(ROOT / ".work/forecast" / gpu.name)
             or (dist / (gpu.name + ".sha256")).read_text("ascii").split() != [gpu_hash, gpu.name]):
         raise ValueError("GPU archive digest mismatch")
+    vocab = (ROOT / "engine/vocab/vocab.json").read_bytes()
     with tarfile.open(gpu) as archive:
         linux = set(archive.getnames())
+        if archive.extractfile("forecast/vocab/vocab.json").read() != vocab:
+            raise ValueError("WSL vocabulary differs from the mod")
+        if archive.extractfile("forecast/serve.py").read() != (ROOT / "forecast/serve.py").read_bytes():
+            raise ValueError("Outdated WSL inference worker")
+        with archive.extractfile("universal115.pt") as model:
+            if hashlib.file_digest(model, "sha256").hexdigest() != digest(ROOT / ".work/forecast/universal115.pt"):
+                raise ValueError("WSL checkpoint differs from the ONNX export input")
     with zipfile.ZipFile(content / "models/forecast.zip") as archive:
         windows = set(archive.namelist())
+        if archive.read("actor.json") != vocab or archive.read("vocab/vocab.json") != vocab:
+            raise ValueError("Windows vocabulary differs from the mod")
+        with archive.open("actor.onnx") as model:
+            if hashlib.file_digest(model, "sha256").hexdigest() != digest(ROOT / ".work/forecast/actor.onnx"):
+                raise ValueError("Outdated Windows inference model")
     if not {"forecast/SpireHost.dll", "forecast/serve.py", "setup.sh", "universal115.pt", "runtime.tar.gz"} <= linux:
         raise ValueError("Incomplete WSL worker")
     if not {"dotnet.exe", "SpireHost.dll", "onnxruntime.dll", "actor.onnx", "actor.json", "assemblies.txt"} <= windows:

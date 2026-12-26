@@ -70,6 +70,16 @@ internal sealed class Policy : IDisposable
         return (model, new ObsEncoder(vocab, new Templates()) { CatalogHash = model.CatalogHash, Options = settings });
     }
 
+    internal bool WaitingForSelectionModel(ulong now) =>
+        !Disabled && !loading.IsCompleted && !retry.Expired(now, 15000);
+
+    internal SelectionOptions Selection(CardSelectContext ctx, int seat)
+    {
+        using var guard = PreviewCloneGuard.Enter(new Decision(DecisionKind.CardSelect, null, seat, (int)ctx.Kind, ctx)
+            { Episode = episode });
+        return new SelectionOptions(ctx, episode, loading.IsCompletedSuccessfully ? loading.Result.Encoder : null, seat);
+    }
+
     private float[] Predict(byte[] frame, int seq, int prev, Actor model, Observation.CycleMemory cycle)
     {
         if (Disabled) return [];

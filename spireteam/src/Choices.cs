@@ -24,7 +24,7 @@ internal sealed partial class Team
     // simultaneous prompt, so never install a global selector or assume the latest screen is ours.
     private sealed record Prompt(string Kind, object? Owner, object[] Args)
     {
-        internal SpireHost.Driver.CardSelectContext? Selection;
+        internal SelectionOptions? Selection;
     }
     private static readonly AsyncLocal<Prompt?> pending = new();
     private readonly Queue<(uint id, Prompt prompt)> answers = new();

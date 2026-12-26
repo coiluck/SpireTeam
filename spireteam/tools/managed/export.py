@@ -16,6 +16,7 @@ import re
 import struct
 import sys
 import warnings
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
@@ -23,8 +24,30 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "engine"
 sys.path.insert(0, str(ENGINE))
-from infer import load_model
+from infer import load_model as load_checkpoint
 from spire.tokenize import Sample, history_width, Ent
+
+# v0.115 appends three vocabulary entries without moving existing IDs or
+# changing tensor shapes. Keep the original checkpoint and its digest intact.
+def migrate_checkpoint(source, destination):
+    expected, name = (ENGINE / "models.sha256").read_text().split()
+    if source.name != name or hashlib.sha256(source.read_bytes()).hexdigest() != expected:
+        raise ValueError("Unexpected Universal weights")
+    ck = torch.load(source, map_location="cpu", weights_only=True)
+    extra = ck["extra"]
+    if (extra["vocab_hash"], extra["catalog_hash"]) != (-2099757099, -1799481386):
+        raise ValueError("Expected the v0.114 Universal checkpoint")
+    extra.update(vocab_hash=-730061003, catalog_hash=435026937,
+                 vocab_version=5, game_version="v0.115.0")
+    torch.save(ck, destination)
+
+
+def load_model(path, **kwargs):
+    with TemporaryDirectory() as tmp:
+        migrated = Path(tmp) / path.name
+        migrate_checkpoint(path, migrated)
+        return load_checkpoint(migrated, **kwargs)
+
 
 INPUTS = ("types", "raw", "rel", "dest", "edges", "tok_mask", "act_mask",
           "kid_mask", "var_mask", "cond", "history")
@@ -335,8 +358,6 @@ def main():
             digest, name = entry.split()
             role = name.split("-")[0]
             path = args.models/name
-            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-                raise ValueError(f"Invalid weights for {role}")
             model = load_model(path, device=torch.device("cpu"), vocab_dir=ENGINE/"vocab")
             from layout import emit
             emit(model, args.out, role)

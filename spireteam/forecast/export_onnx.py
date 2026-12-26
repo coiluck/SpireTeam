@@ -53,8 +53,10 @@ def nd(reduction):
 torch.onnx.register_custom_op_symbolic("aten::index_add", nd("add"), 18)
 torch.onnx.register_custom_op_symbolic("aten::index_copy", nd("none"), 18)
 with torch.inference_mode():
-    m = X.load_model(
-        X.ENGINE / "models/UNIVERSAL-distill-u3734-291M-ema.pt",
+    checkpoint = work / "universal115.pt"
+    X.migrate_checkpoint(X.ENGINE / "models/UNIVERSAL-distill-u3734-291M-ema.pt", checkpoint)
+    m = X.load_checkpoint(
+        checkpoint,
         device=torch.device("cpu"),
         vocab_dir=X.ENGINE / "vocab",
     )

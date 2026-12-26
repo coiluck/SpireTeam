@@ -39,7 +39,10 @@ def host_files(target):
     yield from folder.glob("SpireHost*.dll")
     yield folder / "SpireHost.deps.json"
     yield folder / "SpireHost.runtimeconfig.json"
-    yield folder / "vocab/vocab.json"
+    vocab = folder / "vocab/vocab.json"
+    if vocab.read_bytes() != (here.parent / "engine/vocab/vocab.json").read_bytes():
+        raise ValueError(f"{target} host vocabulary differs from the actor")
+    yield vocab
 
 
 win = fetch(
@@ -110,7 +113,7 @@ with tarfile.open(work / "SpireTeam-GPU.tar.gz", "w:gz") as out:
         out.add(path, "forecast/" + path.relative_to(work / "linux").as_posix())
     for path in (ev / "py/spire").rglob("*.py"):
         out.add(path, path.relative_to(ev))
-    for name in ("universal115.pt", "py/configs/removal-ratings.json"):
-        out.add(ev / name, name)
+    out.add(work / "universal115.pt", "universal115.pt")
+    out.add(here.parent / "engine/vocab/removal-ratings.json", "py/configs/removal-ratings.json")
     for path in (here.parent / "vendor").glob("LICENSE*.txt"):
         out.add(path, path.name)

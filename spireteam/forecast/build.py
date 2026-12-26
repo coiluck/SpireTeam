@@ -20,7 +20,9 @@ with tempfile.TemporaryDirectory() as tmp:
     for src in here.glob('*.cs'):
         shutil.copyfile(src, host/'SpireHost.Replay'/src.name)
     # The live mod's own legal actions and win history, so that both sides give the model the same input.
-    for name in ('CombatDecision.cs','WinHistory.cs'):
+    key = Path('SpireHost.Obs/Encoding/PublicCardKey.cs')
+    shutil.copyfile(here.parent/'vendor/Encoder'/key, host/key)
+    for name in ('CombatDecision.cs','WinHistory.cs','SelectionOptions.cs'):
         shutil.copyfile(root/'spireteam/vendor/Encoder'/name, host/'SpireHost.Replay'/name)
     if target == 'win':
         replay = host/'SpireHost.Replay'

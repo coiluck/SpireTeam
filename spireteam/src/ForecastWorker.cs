@@ -48,7 +48,7 @@ internal sealed class ForecastWorker : IDisposable
                         info.ArgumentList.Add(arg);
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
                     timeout.CancelAfter(TimeSpan.FromSeconds(25));
-                    var process = await Launch(info, timeout.Token);
+                    var process = await Launch(info, timeout.Token, "READY 115-fp32");
                     wsl = true;
                     return process;
                 }
@@ -65,7 +65,7 @@ internal sealed class ForecastWorker : IDisposable
         return await Launch(windows, stop.Token);
     }
 
-    private static async Task<Process> Launch(ProcessStartInfo info, CancellationToken token)
+    private static async Task<Process> Launch(ProcessStartInfo info, CancellationToken token, string ready = "READY")
     {
         token.ThrowIfCancellationRequested();
         info.UseShellExecute = false;
@@ -80,7 +80,11 @@ internal sealed class ForecastWorker : IDisposable
         {
             process.BeginErrorReadLine();
             while (await process.StandardOutput.ReadLineAsync().WaitAsync(token) is string line)
-                if (line == "READY") return process;
+            {
+                if (line == ready) return process;
+                if (line.StartsWith("READY", StringComparison.Ordinal))
+                    throw new IOException("Incompatible forecast worker");
+            }
             throw new IOException(error ?? "Forecast worker did not start");
         }
         catch

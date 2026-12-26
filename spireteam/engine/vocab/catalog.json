@@ -797,7 +797,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 3,
+     "energy_cost": 2,
      "gains_block": true,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -821,7 +821,7 @@
      "type": "Skill",
      "vars": {
       "Block": {
-       "base": 14,
+       "base": 10,
        "printed": true,
        "var_class": "BlockVar"
       }
@@ -831,7 +831,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 3,
+     "energy_cost": 2,
      "gains_block": true,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -854,7 +854,7 @@
      "type": "Skill",
      "vars": {
       "Block": {
-       "base": 18,
+       "base": 14,
        "printed": true,
        "var_class": "BlockVar"
       }
@@ -1077,7 +1077,7 @@
       "Cho"
      ],
      "target_type": "Self",
-     "text": "Gain {Block:diff()} [gold]Block[/gold] twice.\nCosts 2 less {energyPrefix:energyIcons(1)} if you have a [gold]Wah Melody[/gold] or [gold]Ki Melody[/gold].",
+     "text": "Gain {Block:diff()} [gold]Block[/gold] twice.\nCosts 2 less {energyPrefix:energyIcons(1)} if you have a “Wah” or “Ki” [gold]Melody[/gold].",
      "type": "Skill",
      "vars": {
       "Block": {
@@ -1725,7 +1725,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 40,
+       "base": 45,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -1756,7 +1756,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 55,
+       "base": 60,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -2242,7 +2242,7 @@
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "Whenever an enemy dies, ALL players gain {Energy:energyIcons()}.",
+     "text": "Whenever ANYONE dies, ALL players gain {Energy:energyIcons()}.",
      "type": "Power",
      "vars": {
       "Energy": {
@@ -4722,7 +4722,7 @@
      "can_be_generated_in_combat": true,
      "character": "NECROBINDER",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -4745,12 +4745,12 @@
      "type": "Attack",
      "vars": {
       "CalculatedDamage": {
-       "base": 8,
+       "base": 4,
        "printed": true,
        "var_class": "CalculatedDamageVar"
       },
       "CalculationBase": {
-       "base": 8,
+       "base": 4,
        "printed": false,
        "var_class": "CalculationBaseVar"
       },
@@ -4765,7 +4765,7 @@
      "can_be_generated_in_combat": true,
      "character": "NECROBINDER",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -4787,12 +4787,12 @@
      "type": "Attack",
      "vars": {
       "CalculatedDamage": {
-       "base": 9,
+       "base": 6,
        "printed": true,
        "var_class": "CalculatedDamageVar"
       },
       "CalculationBase": {
-       "base": 9,
+       "base": 6,
        "printed": false,
        "var_class": "CalculationBaseVar"
       },
@@ -6045,17 +6045,17 @@
      "type": "Attack",
      "vars": {
       "CalculatedDamage": {
-       "base": 7,
+       "base": 8,
        "printed": true,
        "var_class": "CalculatedDamageVar"
       },
       "CalculationBase": {
-       "base": 7,
+       "base": 8,
        "printed": false,
        "var_class": "CalculationBaseVar"
       },
       "ExtraDamage": {
-       "base": 7,
+       "base": 8,
        "printed": true,
        "var_class": "ExtraDamageVar"
       }
@@ -6824,7 +6824,7 @@
      "star_x": false,
      "tags": [],
      "target_type": "AnyEnemy",
-     "text": "Deal {Damage:diff()} damage.\nThe enemy takes {DislikeYouPower:diff()}% additional damage from [gold]Shots[/gold] this turn.",
+     "text": "Deal {Damage:diff()} damage.\nThe enemy takes {DislikeYouPower:diff()}% additional damage from the next [gold]Shot[/gold].",
      "type": "Attack",
      "vars": {
       "Damage": {
@@ -9147,7 +9147,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 15,
+       "base": 16,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -9184,7 +9184,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 20,
+       "base": 21,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -10259,7 +10259,6 @@
      "orb_evoke_type": "None",
      "pool": "NECROBINDER_CARD_POOL",
      "printed_vars": [
-      "Damage",
       "VulnerablePower"
      ],
      "rarity": "Common",
@@ -10267,16 +10266,11 @@
      "star_x": false,
      "tags": [],
      "target_type": "AnyEnemy",
-     "text": "Deal {Damage:diff()} damage.\nApply {VulnerablePower:diff()} [gold]Vulnerable[/gold].",
-     "type": "Attack",
+     "text": "Apply {VulnerablePower:diff()} [gold]Vulnerable[/gold].",
+     "type": "Skill",
      "vars": {
-      "Damage": {
-       "base": 7,
-       "printed": true,
-       "var_class": "DamageVar"
-      },
       "VulnerablePower": {
-       "base": 1,
+       "base": 2,
        "printed": true,
        "var_class": "PowerVar"
       }
@@ -10299,7 +10293,6 @@
      "orb_evoke_type": "None",
      "pool": "NECROBINDER_CARD_POOL",
      "printed_vars": [
-      "Damage",
       "VulnerablePower"
      ],
      "rarity": "Common",
@@ -10307,15 +10300,10 @@
      "star_x": false,
      "tags": [],
      "target_type": "AnyEnemy",
-     "type": "Attack",
+     "type": "Skill",
      "vars": {
-      "Damage": {
-       "base": 8,
-       "printed": true,
-       "var_class": "DamageVar"
-      },
       "VulnerablePower": {
-       "base": 2,
+       "base": 3,
        "printed": true,
        "var_class": "PowerVar"
       }
@@ -11378,7 +11366,7 @@
        "var_class": "PowerVar"
       },
       "Damage": {
-       "base": 13,
+       "base": 14,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -11415,7 +11403,7 @@
        "var_class": "PowerVar"
       },
       "Damage": {
-       "base": 15,
+       "base": 17,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -14289,7 +14277,7 @@
      "type": "Skill",
      "vars": {
       "Block": {
-       "base": 8,
+       "base": 9,
        "printed": true,
        "var_class": "BlockVar"
       }
@@ -14320,7 +14308,7 @@
      "type": "Skill",
      "vars": {
       "Block": {
-       "base": 11,
+       "base": 12,
        "printed": true,
        "var_class": "BlockVar"
       }
@@ -14990,30 +14978,35 @@
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
      "printed_vars": [
-      "CalculatedBlock",
-      "CalculationExtra"
+      "Block",
+      "CalculatedBlockGains"
      ],
      "rarity": "Uncommon",
      "star_cost": -1,
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "Gain {CalculatedBlock:diff()} [gold]Block[/gold].\nGain {CalculationExtra:diff()} additional [gold]Block[/gold] for each [gold]Melody[/gold] you have.",
+     "text": "Gain {Block:diff()} [gold]Block[/gold].\nGain [gold]Block[/gold] an additional time for each [gold]Melody[/gold] you have.{InCombat:\n(Gain [gold]Block[/gold] {CalculatedBlockGains:diff()} {CalculatedBlockGains:plural:time|times})|}",
      "type": "Skill",
      "vars": {
-      "CalculatedBlock": {
-       "base": 4,
+      "Block": {
+       "base": 5,
        "printed": true,
-       "var_class": "CalculatedBlockVar"
+       "var_class": "BlockVar"
+      },
+      "CalculatedBlockGains": {
+       "base": 1,
+       "printed": true,
+       "var_class": "CalculatedVar"
       },
       "CalculationBase": {
-       "base": 4,
+       "base": 1,
        "printed": false,
        "var_class": "CalculationBaseVar"
       },
       "CalculationExtra": {
-       "base": 4,
-       "printed": true,
+       "base": 1,
+       "printed": false,
        "var_class": "CalculationExtraVar"
       }
      }
@@ -15033,8 +15026,8 @@
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
      "printed_vars": [
-      "CalculatedBlock",
-      "CalculationExtra"
+      "Block",
+      "CalculatedBlockGains"
      ],
      "rarity": "Uncommon",
      "star_cost": -1,
@@ -15043,19 +15036,24 @@
      "target_type": "Self",
      "type": "Skill",
      "vars": {
-      "CalculatedBlock": {
-       "base": 6,
+      "Block": {
+       "base": 7,
        "printed": true,
-       "var_class": "CalculatedBlockVar"
+       "var_class": "BlockVar"
+      },
+      "CalculatedBlockGains": {
+       "base": 1,
+       "printed": true,
+       "var_class": "CalculatedVar"
       },
       "CalculationBase": {
-       "base": 6,
+       "base": 1,
        "printed": false,
        "var_class": "CalculationBaseVar"
       },
       "CalculationExtra": {
-       "base": 6,
-       "printed": true,
+       "base": 1,
+       "printed": false,
        "var_class": "CalculationExtraVar"
       }
      }
@@ -16556,7 +16554,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 13,
+       "base": 12,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -19114,7 +19112,7 @@
       "Ki"
      ],
      "target_type": "Self",
-     "text": "Next turn, gain {Energy:energyIcons()}.\nIf you have a [gold]Wah Melody[/gold] or [gold]Cho Melody[/gold], [gold]Retain[/gold] your [gold]Hand[/gold] this turn.",
+     "text": "Next turn, gain {Energy:energyIcons()}.\nIf you have a “Wah” or “Cho” [gold]Melody[/gold], [gold]Retain[/gold] your [gold]Hand[/gold] this turn.",
      "type": "Skill",
      "vars": {
       "Energy": {
@@ -19183,7 +19181,7 @@
       "Ki"
      ],
      "target_type": "Self",
-     "text": "The next{KiVersePower:plural:| {:diff()}} “Wah” or “Cho” {KiVersePower:plural:card|cards} you play this turn {KiVersePower:plural:is|are} played an additional time.",
+     "text": "The next{KiVersePower:plural:| {:diff()}} “Wah” or “Cho” {KiVersePower:plural:card|cards} you play {KiVersePower:plural:is|are} played an additional time.",
      "type": "Skill",
      "vars": {
       "KiVersePower": {
@@ -20282,11 +20280,13 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
-     "keywords": [],
+     "keywords": [
+      "Exhaust"
+     ],
      "level": 0,
      "max_upgrade_level": 1,
      "multiplayer_constraint": "None",
@@ -20572,7 +20572,7 @@
      "type": "Power",
      "vars": {
       "LullabyPower": {
-       "base": 12,
+       "base": 16,
        "printed": true,
        "var_class": "PowerVar"
       }
@@ -20603,7 +20603,7 @@
      "type": "Power",
      "vars": {
       "LullabyPower": {
-       "base": 16,
+       "base": 20,
        "printed": true,
        "var_class": "PowerVar"
       }
@@ -23974,7 +23974,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 20,
+       "base": 25,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -24011,7 +24011,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 25,
+       "base": 30,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -32523,7 +32523,8 @@
      "orb_evoke_type": "None",
      "pool": "NECROBINDER_CARD_POOL",
      "printed_vars": [
-      "Damage"
+      "Damage",
+      "Cards"
      ],
      "rarity": "Common",
      "star_cost": -1,
@@ -32532,9 +32533,14 @@
       "Strike"
      ],
      "target_type": "AnyEnemy",
-     "text": "Deal {Damage:diff()} damage.\nAdd [gold]Ethereal[/gold] to a card in your [gold]Hand[/gold].",
+     "text": "Deal {Damage:diff()} damage.\nAdd [gold]Ethereal[/gold] to {Cards:diff()} {Cards:plural:card|cards} in your [gold]Hand[/gold].",
      "type": "Attack",
      "vars": {
+      "Cards": {
+       "base": 1,
+       "printed": true,
+       "var_class": "CardsVar"
+      },
       "Damage": {
        "base": 9,
        "printed": true,
@@ -32557,7 +32563,8 @@
      "orb_evoke_type": "None",
      "pool": "NECROBINDER_CARD_POOL",
      "printed_vars": [
-      "Damage"
+      "Damage",
+      "Cards"
      ],
      "rarity": "Common",
      "star_cost": -1,
@@ -32568,6 +32575,11 @@
      "target_type": "AnyEnemy",
      "type": "Attack",
      "vars": {
+      "Cards": {
+       "base": 2,
+       "printed": true,
+       "var_class": "CardsVar"
+      },
       "Damage": {
        "base": 12,
        "printed": true,
@@ -34201,7 +34213,7 @@
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "Gain {AimPower:diff()} [gold]Aim[/gold].\nIf a non-minion enemy dies this turn, permanently increase this card's [gold]Aim[/gold] by {ShowOffPower:diff()}.",
+     "text": "Gain {AimPower:diff()} [gold]Aim[/gold].\nIf your next [gold]Shot[/gold] kills an enemy, permanently increase this card's [gold]Aim[/gold] by {ShowOffPower:diff()}.",
      "type": "Skill",
      "vars": {
       "AimPower": {
@@ -34215,7 +34227,7 @@
        "var_class": "IntVar"
       },
       "ShowOffPower": {
-       "base": 2,
+       "base": 3,
        "printed": true,
        "var_class": "PowerVar"
       }
@@ -34259,7 +34271,7 @@
        "var_class": "IntVar"
       },
       "ShowOffPower": {
-       "base": 3,
+       "base": 4,
        "printed": true,
        "var_class": "PowerVar"
       }
@@ -34437,7 +34449,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 8,
+       "base": 9,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -34470,7 +34482,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 10,
+       "base": 11,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -34693,7 +34705,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 2,
+     "energy_cost": 1,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -34725,7 +34737,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 2,
+     "energy_cost": 1,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -35609,7 +35621,7 @@
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "Whenever you gain a [gold]Cho Melody[/gold], gain {SongPathPower:diff()} [gold]Block[/gold].",
+     "text": "Whenever you gain a “Cho” [gold]Melody[/gold], gain {SongPathPower:diff()} [gold]Block[/gold].",
      "type": "Power",
      "vars": {
       "SongPathPower": {
@@ -36162,7 +36174,7 @@
      "can_be_generated_in_combat": true,
      "character": "NECROBINDER",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 2,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -36186,7 +36198,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 8,
+       "base": 12,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -36196,7 +36208,7 @@
      "can_be_generated_in_combat": true,
      "character": "NECROBINDER",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 2,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -36219,7 +36231,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 11,
+       "base": 16,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -36639,7 +36651,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 11,
+       "base": 14,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -36672,7 +36684,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 14,
+       "base": 18,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -37291,27 +37303,28 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
-     "keywords": [],
+     "keywords": [
+      "Exhaust"
+     ],
      "level": 0,
      "max_upgrade_level": 1,
      "multiplayer_constraint": "None",
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
      "printed_vars": [
-      "Damage",
       "CalculatedCards"
      ],
      "rarity": "Uncommon",
      "star_cost": -1,
      "star_x": false,
      "tags": [],
-     "target_type": "AnyEnemy",
-     "text": "Deal {Damage:diff()} damage.\nDraw 1 card for each [gold]Melody[/gold] you have.{InCombat:\n(Draw {CalculatedCards:diff()} {CalculatedCards:plural:card|cards})|}",
-     "type": "Attack",
+     "target_type": "Self",
+     "text": "Draw 1 card for each [gold]Melody[/gold] you have.\nLose all [gold]Melodies[/gold].{InCombat:\n(Draw {CalculatedCards:diff()} {CalculatedCards:plural:card|cards})|}",
+     "type": "Skill",
      "vars": {
       "CalculatedCards": {
        "base": 0,
@@ -37327,11 +37340,6 @@
        "base": 1,
        "printed": false,
        "var_class": "CalculationExtraVar"
-      },
-      "Damage": {
-       "base": 10,
-       "printed": true,
-       "var_class": "DamageVar"
       }
      }
     },
@@ -37339,7 +37347,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -37350,15 +37358,14 @@
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
      "printed_vars": [
-      "Damage",
       "CalculatedCards"
      ],
      "rarity": "Uncommon",
      "star_cost": -1,
      "star_x": false,
      "tags": [],
-     "target_type": "AnyEnemy",
-     "type": "Attack",
+     "target_type": "Self",
+     "type": "Skill",
      "vars": {
       "CalculatedCards": {
        "base": 0,
@@ -37374,11 +37381,6 @@
        "base": 1,
        "printed": false,
        "var_class": "CalculationExtraVar"
-      },
-      "Damage": {
-       "base": 13,
-       "printed": true,
-       "var_class": "DamageVar"
       }
      }
     }
@@ -42525,7 +42527,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 20,
+       "base": 22,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -42562,7 +42564,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 25,
+       "base": 27,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -43173,7 +43175,7 @@
        "var_class": "CardsVar"
       },
       "Damage": {
-       "base": 12,
+       "base": 13,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -43212,7 +43214,7 @@
        "var_class": "CardsVar"
       },
       "Damage": {
-       "base": 14,
+       "base": 15,
        "printed": true,
        "var_class": "DamageVar"
       }
@@ -43289,7 +43291,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 2,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -43300,20 +43302,20 @@
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
      "printed_vars": [
-      "Cards"
+      "TunePower"
      ],
      "rarity": "Uncommon",
      "star_cost": -1,
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "Whenever you gain a [gold]Ki Melody[/gold], [gold]Upgrade[/gold] {Cards:choose(1):a|{:diff()}} random {Cards:plural:card|cards} in your [gold]Hand[/gold].",
+     "text": "Whenever you gain a “Ki” [gold]Melody[/gold], gain {TunePower:diff()} [gold]Aim[/gold].",
      "type": "Power",
      "vars": {
-      "Cards": {
-       "base": 1,
+      "TunePower": {
+       "base": 8,
        "printed": true,
-       "var_class": "CardsVar"
+       "var_class": "PowerVar"
       }
      }
     },
@@ -43321,7 +43323,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 2,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -43332,7 +43334,7 @@
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
      "printed_vars": [
-      "Cards"
+      "TunePower"
      ],
      "rarity": "Uncommon",
      "star_cost": -1,
@@ -43341,10 +43343,10 @@
      "target_type": "Self",
      "type": "Power",
      "vars": {
-      "Cards": {
-       "base": 2,
+      "TunePower": {
+       "base": 11,
        "printed": true,
-       "var_class": "CardsVar"
+       "var_class": "PowerVar"
       }
      }
     }
@@ -44741,7 +44743,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -44759,7 +44761,7 @@
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "Whenever you gain a [gold]Wah Melody[/gold], deal {ViolentChordPower:diff()} damage to ALL enemies.",
+     "text": "Whenever you gain a “Wah” [gold]Melody[/gold], deal {ViolentChordPower:diff()} damage to a random enemy.",
      "type": "Power",
      "vars": {
       "ViolentChordPower": {
@@ -44773,7 +44775,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -45236,7 +45238,7 @@
       "Wah"
      ],
      "target_type": "AllEnemies",
-     "text": "Deal {Damage:diff()} damage to ALL enemies.\nIf you have a [gold]Cho Melody[/gold] or [gold]Ki Melody[/gold], hits twice.",
+     "text": "Deal {Damage:diff()} damage to ALL enemies.\nIf you have a “Cho” or “Ki” [gold]Melody[/gold], hits twice.",
      "type": "Attack",
      "vars": {
       "Damage": {
@@ -45707,7 +45709,7 @@
       "Wah"
      ],
      "target_type": "AllEnemies",
-     "text": "Deal {CalculatedDamage:diff()} damage to ALL enemies.\nDeals {ExtraDamage:diff()} additional damage for ALL your cards containing “Cho” or “Ki”.",
+     "text": "Deal {CalculatedDamage:diff()} damage to ALL enemies.\nDeals {ExtraDamage:diff()} additional damage for ALL your “Cho” or “Ki” cards.",
      "type": "Attack",
      "vars": {
       "CalculatedDamage": {
@@ -46927,7 +46929,7 @@
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gain {Energy:energyIcons()}.",
+     "text": "Whenever you [gold]Dislodge[/gold] an [gold]Arrow[/gold], gain {Energy:energyIcons()}.",
      "type": "Power",
      "vars": {
       "Energy": {
@@ -46941,7 +46943,7 @@
      "can_be_generated_in_combat": true,
      "character": "FOOL",
      "costs_x": false,
-     "energy_cost": 1,
+     "energy_cost": 0,
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
@@ -46962,7 +46964,7 @@
      "type": "Power",
      "vars": {
       "Energy": {
-       "base": 2,
+       "base": 1,
        "printed": true,
        "var_class": "EnergyVar"
       }
@@ -47092,23 +47094,29 @@
      "gains_block": false,
      "has_turn_end_in_hand_effect": false,
      "is_basic_strike_or_defend": false,
-     "keywords": [
-      "Exhaust"
-     ],
+     "keywords": [],
      "level": 0,
      "max_upgrade_level": 1,
      "multiplayer_constraint": "None",
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
-     "printed_vars": [],
+     "printed_vars": [
+      "Cards"
+     ],
      "rarity": "Rare",
      "star_cost": -1,
      "star_x": false,
      "tags": [],
      "target_type": "Self",
-     "text": "[gold]Exhaust[/gold] ALL [gold]Sadness[/gold] in your [gold]Hand[/gold].\nDraw 1 card for each card [gold]Exhausted[/gold].",
+     "text": "[gold]Exhaust[/gold] ALL [gold]Sadness[/gold] in your [gold]Hand[/gold].\nDraw {Cards:diff()} {Cards:plural:card|cards} for each card [gold]Exhausted[/gold].",
      "type": "Skill",
-     "vars": {}
+     "vars": {
+      "Cards": {
+       "base": 1,
+       "printed": true,
+       "var_class": "CardsVar"
+      }
+     }
     },
     {
      "can_be_generated_in_combat": true,
@@ -47124,14 +47132,22 @@
      "multiplayer_constraint": "None",
      "orb_evoke_type": "None",
      "pool": "FOOL_CARD_POOL",
-     "printed_vars": [],
+     "printed_vars": [
+      "Cards"
+     ],
      "rarity": "Rare",
      "star_cost": -1,
      "star_x": false,
      "tags": [],
      "target_type": "Self",
      "type": "Skill",
-     "vars": {}
+     "vars": {
+      "Cards": {
+       "base": 2,
+       "printed": true,
+       "var_class": "CardsVar"
+      }
+     }
     }
    ],
    "72": [
@@ -47240,7 +47256,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 7,
+       "base": 8,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -47278,7 +47294,7 @@
      "type": "Attack",
      "vars": {
       "Damage": {
-       "base": 10,
+       "base": 11,
        "printed": true,
        "var_class": "DamageVar"
       },
@@ -55481,7 +55497,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "The next{Amount:plural:| [blue]{}[/blue]} “Wah” or “Cho” {Amount:plural:card|cards} you play this turn {Amount:plural:is|are} played an additional time.",
+    "text": "The next{Amount:plural:| [blue]{}[/blue]} “Wah” or “Cho” {Amount:plural:card|cards} you play {Amount:plural:is|are} played an additional time.",
     "type": "Buff",
     "vars": {}
    },
@@ -56434,7 +56450,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "If a non-minion enemy dies this turn, permanently increase the [gold]Aim[/gold] of this [gold]Show Off[/gold] by [blue]{Amount}[/blue].",
+    "text": "If your next [gold]Shot[/gold] kills an enemy, permanently increase the [gold]Aim[/gold] of this [gold]Show Off[/gold] by [blue]{Amount}[/blue].",
     "type": "Buff",
     "vars": {}
    },
@@ -56667,7 +56683,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "Whenever you gain a [gold]Cho Melody[/gold], gain [blue]{Amount}[/blue] [gold]Block[/gold].",
+    "text": "Whenever you gain a “Cho” [gold]Melody[/gold], gain [blue]{Amount}[/blue] [gold]Block[/gold].",
     "type": "Buff",
     "vars": {}
    },
@@ -56861,7 +56877,7 @@
     ],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "Whenever [gold]{OwnerName}[/gold] deals unblocked attack damage, it gains [blue]{Amount}[/blue] [gold]Strength[/gold].",
+    "text": "Whenever [gold]{OwnerName}[/gold] deals unblocked attack damage to a player, it gains [blue]{Amount}[/blue] [gold]Strength[/gold].",
     "type": "Buff",
     "vars": {}
    },
@@ -57169,7 +57185,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "Whenever you gain a [gold]Ki Melody[/gold], [gold]Upgrade[/gold] [blue]{Amount}[/blue] random {Amount:plural:card|cards} in your [gold]Hand[/gold].",
+    "text": "Whenever you gain a “Ki” [gold]Melody[/gold], gain [blue]{Amount}[/blue] [gold]Aim[/gold].",
     "type": "Buff",
     "vars": {}
    },
@@ -57252,7 +57268,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "Whenever you gain a [gold]Wah Melody[/gold], deal [blue]{Amount}[/blue] damage to ALL enemies.",
+    "text": "Whenever you gain a “Wah” [gold]Melody[/gold], deal [blue]{Amount}[/blue] damage to a random enemy.",
     "type": "Buff",
     "vars": {}
    },
@@ -57401,7 +57417,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "The first time you [gold]Dislodge[/gold] an [gold]Arrow[/gold] each turn, gain {Amount:energyIcons()}.",
+    "text": "Whenever you [gold]Dislodge[/gold] an [gold]Arrow[/gold], gain {Amount:energyIcons()}.",
     "type": "Buff",
     "vars": {}
    },
@@ -57511,7 +57527,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "Whenever an enemy dies, ALL players gain {Amount:energyIcons()}.",
+    "text": "Whenever ANYONE dies, ALL players gain {Amount:energyIcons()}.",
     "type": "Buff",
     "vars": {}
    },
@@ -57928,7 +57944,7 @@
     "printed_vars": [],
     "should_scale_in_multiplayer": false,
     "stack_type": "Counter",
-    "text": "This enemy takes [blue]{Amount}%[/blue] additional damage from [gold]Shots[/gold] this turn.",
+    "text": "This enemy takes [blue]{Amount}%[/blue] additional damage from the next [gold]Shot[/gold].",
     "type": "Debuff",
     "vars": {}
    },
@@ -65686,6 +65702,13 @@
    "357": {
     "var_class": "PowerModel.Amount"
    },
+   "358": {
+    "var_class": "CalculatedVar"
+   },
+   "359": {
+    "power": "TUNE_POWER",
+    "var_class": "PowerVar"
+   },
    "36": {
     "var_class": "StringVar"
    },
@@ -65913,8 +65936,8 @@
    }
   }
  },
- "game_version": "v0.114.0",
+ "game_version": "v0.115.0",
  "schema": 1,
- "vocab_hash": -2099757099,
- "vocab_version": 4
+ "vocab_hash": -730061003,
+ "vocab_version": 5
 }

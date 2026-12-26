@@ -50,7 +50,8 @@ public sealed class Templates
     public string[] PrintedVars(AbstractModel model)
     {
         ModelId id = model.Id;
-        if (_byModel.TryGetValue(id, out string[]? v))
+        // Shrink changes stack type with its amount, so the printed variables can change.
+        if (model is not MegaCrit.Sts2.Core.Models.Powers.ShrinkPower && _byModel.TryGetValue(id, out string[]? v))
         {
             return v;
         }

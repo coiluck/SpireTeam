@@ -14,24 +14,27 @@ using MegaCrit.Sts2.Core.Entities.FoolArrows;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Multiplayer.Serialization;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.TestSupport;
 
 namespace SpireHost.Replay;
 
 #if !STS2_BETA
-/// <summary>Answers every card choice with the first legal option.</summary>
-internal sealed class FirstSelector : ICardSelector
+internal sealed class ForecastSelector : ICardSelector
 {
-    public static int Calls;
+    public Func<List<CardModel>, int, int, IEnumerable<CardModel>>? Choose;
     public Task<IEnumerable<CardModel>> GetSelectedCards(IEnumerable<CardModel> options, int minSelect, int maxSelect)
     {
-        Calls++;
         List<CardModel> l = options.ToList();
+        // During room setup the snapshot will overwrite the opening hand.
+        if (Choose != null) return Task.FromResult(Choose(l, minSelect, maxSelect));
         return Task.FromResult<IEnumerable<CardModel>>(l.Take(Math.Max(minSelect, Math.Min(1, maxSelect))).ToList());
     }
 
@@ -46,17 +49,19 @@ internal sealed class Snap
     {
         public uint Id;
         public CombatSide Side;
+        public HpDisplay HpDisplay;
         public string? Slot, Move, Next;
         public List<string>? Log;
         public bool First, Done;
         public ulong? Owner;
         public Dictionary<string, object?>? Raw;
-        public List<(Dictionary<string, object?> Raw, uint? Applier, uint? Target)>? Powers;
+        public List<(Dictionary<string, object?> Raw, uint? Applier, uint? Target, ulong? PlayerTarget)>? Powers;
     }
 
     public sealed class PlayerX
     {
         public int OrbSlots;
+        public List<SerializableCard> Deck = new();
         public List<int> PotionSlots = new();
         public bool Ended;
         public List<List<Dictionary<string, object?>>>? Piles;
@@ -64,6 +69,12 @@ internal sealed class Snap
     }
 
     public byte[] Full = null!;
+    public ModelId Encounter = null!;
+    public int ActFloor;
+    public MapPointType PointType;
+    public List<MapPointRoomHistoryEntry> Rooms = new();
+    public List<(MapCoord Coord, ModelId Id)> Quests = new();
+    public (float Monster, float Elite, float Treasure, float Shop) Odds;
     public Graph? History;
     public int Round;
     public List<CreatureX> Creatures = new();
@@ -156,35 +167,66 @@ internal sealed class Snap
 
     public static Snap Take(RunState run)
     {
-        CombatManager cm = CombatManager.Instance;
-        CombatState cs = cm.DebugOnlyGetState()!;
-        PacketWriter w = new PacketWriter { WarnOnGrow = false };
-        w.Write(NetFullCombatState.FromRun(run, null));
-        Snap s = new Snap { Full = w.Buffer.AsSpan(0, w.BytePosition).ToArray(), Round = cs.RoundNumber };
-        s.History = Graph.Take(run);
-        foreach (Creature c in cs.Creatures)
+        var combat = CombatManager.Instance;
+        var state = combat.DebugOnlyGetState()!;
+        var writer = new PacketWriter { WarnOnGrow = false };
+        writer.Write(NetFullCombatState.FromRun(run, null));
+
+        var entry = run.CurrentMapPointHistoryEntry!;
+        var odds = run.Odds.UnknownMapPoint;
+        var snapshot = new Snap
         {
-            s.Creatures.Add(new CreatureX
+            Full = writer.Buffer.AsSpan(0, writer.BytePosition).ToArray(),
+            Round = state.RoundNumber,
+            Encounter = state.Encounter!.Id,
+            ActFloor = run.ActFloor,
+            PointType = entry.MapPointType,
+            Rooms = entry.Rooms.ToList(),
+            Odds = (odds.MonsterOdds, odds.EliteOdds, odds.TreasureOdds, odds.ShopOdds)
+        };
+        foreach (var point in run.Map.GetAllMapPoints())
+            foreach (var quest in point.Quests)
+                snapshot.Quests.Add((point.coord, quest.Id));
+
+        snapshot.History = Graph.Take(run);
+        foreach (var creature in state.Creatures)
+        {
+            var monster = creature.Monster;
+            var move = monster?.NextMove;
+            var machine = monster?.MoveStateMachine;
+            snapshot.Creatures.Add(new CreatureX
             {
-                Id = c.CombatId!.Value, Side = c.Side, Slot = c.SlotName, Move = c.Monster?.NextMove?.StateId, Owner = c.PetOwner?.NetId,
-                Next = c.Monster?.NextMove?.FollowUpState?.Id ?? c.Monster?.NextMove?.FollowUpStateId, Done = c.Monster?.NextMove?._performedAtLeastOnce ?? false,
-                Log = c.Monster?.MoveStateMachine?.StateLog.Select(q => q.Id).ToList(), First = c.Monster?.MoveStateMachine?._performedFirstMove ?? false,
-                Raw = c.Monster != null ? Raw(c.Monster) : null,
-                Powers = c.Powers.Select(p => (Raw(p), p.Applier?.CombatId, p.Target?.CombatId)).ToList(),
+                Id = creature.CombatId!.Value,
+                Side = creature.Side,
+                Slot = creature.SlotName,
+                Owner = creature.PetOwner?.NetId,
+                Move = move?.StateId,
+                Next = move?.FollowUpState?.Id ?? move?.FollowUpStateId,
+                Done = move?._performedAtLeastOnce ?? false,
+                Log = machine?.StateLog.Select(q => q.Id).ToList(),
+                First = machine?._performedFirstMove ?? false,
+                Raw = monster != null ? Raw(monster) : null,
+                HpDisplay = creature.HpDisplay,
+                Powers = creature.Powers.Select(p => (Raw(p), p.Applier?.CombatId, p.Target?.CombatId,
+                    (p as ImitationLearningPower)?.PlayerTarget.NetId)).ToList(),
             });
         }
-        foreach (Player p in run.Players)
+        foreach (var player in run.Players)
         {
-            PlayerCombatState pcs = p.PlayerCombatState!;
-            s.Players.Add(new PlayerX
+            var pcs = player.PlayerCombatState!;
+            snapshot.Players.Add(new PlayerX
             {
-                OrbSlots = pcs.OrbQueue.Capacity, PotionSlots = Enumerable.Range(0, p.PotionSlots.Count).Where(k => p.PotionSlots[k] != null).ToList(), Ended = cm.IsPlayerReadyToEndTurn(p),
-                Piles = pcs.AllPiles.Select(x => x.Cards.Select(Raw).ToList()).ToList(),
-                Relics = p.Relics.Select(Raw).ToList(),
+                Deck = player.Deck.Cards.Select(c => c.ToSerializable()).ToList(),
+                OrbSlots = pcs.OrbQueue.Capacity,
+                PotionSlots = Enumerable.Range(0, player.PotionSlots.Count)
+                    .Where(i => player.PotionSlots[i] != null).ToList(),
+                Ended = combat.IsPlayerReadyToEndTurn(player),
+                Piles = pcs.AllPiles.Select(pile => pile.Cards.Select(Raw).ToList()).ToList(),
+                Relics = player.Relics.Select(Raw).ToList(),
                 Orbs = pcs.OrbQueue.Orbs.Select(Raw).ToList(),
             });
         }
-        return s;
+        return snapshot;
     }
 
 #if !STS2_BETA
@@ -200,7 +242,52 @@ internal sealed class Snap
         NetFullCombatState f = reader.Read<NetFullCombatState>();
         cm.History.Clear();
         cs.RoundNumber = Round;
+        run.CurrentMapPointHistoryEntry!.Rooms = Rooms;
+        var odds = run.Odds.UnknownMapPoint;
+        (odds.MonsterOdds, odds.EliteOdds, odds.TreasureOdds, odds.ShopOdds) = Odds;
+        foreach (var point in run.Map.GetAllMapPoints())
+            point._quests.Clear();
+        foreach (var quest in Quests)
+            run.Map.GetPoint(quest.Coord)!.AddQuest(ModelDb.GetById<AbstractModel>(quest.Id));
 
+        var all = RestoreCreatures(run, cm, cs, f);
+        run.Rng.LoadFromSerializable(f.Rng);
+        var cards = RestorePlayers(run, cm, cs, f);
+        History?.Load(run);
+
+        for (int i = 0; i < all.Count; i++)
+        {
+            var c = all[i];
+            var st = f.Creatures[i];
+            if (c.CombatId != Creatures[i].Id || c.Monster?.Id != st.monsterId ||
+                c.CurrentHp != st.currentHp || c.Block != st.block || c.MaxHp != st.maxHp ||
+                !c.Powers.Select(p => (p.Id, p.Amount)).SequenceEqual(st.powers.Select(p => (p.id, p.amount))))
+                throw new InvalidOperationException("Creature mismatch");
+        }
+        // needs every relic and power in place: keywords and costs include their effects
+        foreach ((CardModel c, NetFullCombatState.CardState st) in cards)
+        {
+            HashSet<CardKeyword> want = new(st.keywords ?? new List<CardKeyword>());
+            foreach (CardKeyword k in c.Keywords.Except(want).ToList())
+            {
+                c.RemoveKeyword(k);
+            }
+            foreach (CardKeyword k in want.Except(c.Keywords).ToList())
+            {
+                c.AddKeyword(k);
+            }
+            int diff = (st.energyCost ?? c.EnergyCost.Canonical) - c.EnergyCost.GetWithModifiers(CostModifiers.All);
+            if (diff != 0)
+            {
+                if (History != null) Notes.Add("cost " + c.Id.Entry + " " + diff);
+                c.EnergyCost.AddThisTurnOrUntilPlayed(diff);
+            }
+        }
+        VerifyInventoryAndRng(run, f);
+    }
+
+    private List<Creature> RestoreCreatures(RunState run, CombatManager cm, CombatState cs, NetFullCombatState f)
+    {
         List<Creature> old = cs.Creatures.ToList(), all = new();
         for (int i = 0; i < f.Creatures.Count; i++)
         {
@@ -245,6 +332,7 @@ internal sealed class Snap
             c.SetMaxHpInternal(st.maxHp);
             c.CurrentHp = st.currentHp;
             c.Block = st.block;
+            c.HpDisplay = x.HpDisplay;
             if (c.Player != null)
             {
                 c.Player.IsActiveForHooks = c.IsAlive;
@@ -272,10 +360,7 @@ internal sealed class Snap
                     sm._currentState = mv;
                     mv._performedAtLeastOnce = x.Done;
                 }
-                else if (m.NextMove?.StateId == x.Move)
-                {
-                }
-                else if (c.Side == CombatSide.Enemy)
+                else if (m.NextMove?.StateId != x.Move && c.Side == CombatSide.Enemy && x.Move != "REVIVE_MOVE")
                 {
                     Notes.Add("move " + m.Id.Entry + " " + x.Move);
                 }
@@ -290,12 +375,26 @@ internal sealed class Snap
                     Fill(p, x.Powers[k].Raw);
                     p._applier = ById(x.Powers[k].Applier);
                     p._target = ById(x.Powers[k].Target);
+                    if (p is ImitationLearningPower imitation)
+                        imitation.PlayerTarget = run.GetPlayer(x.Powers[k].PlayerTarget!.Value)!;
                 }
                 c.ApplyPowerInternal(p);
             }
+            if (x.Move == "REVIVE_MOVE")
+            {
+                var illusion = c.Powers.OfType<IllusionPower>().Single();
+                c.Monster!.SetMoveImmediate(new MoveState(x.Move, illusion.ReviveMove, new MegaCrit.Sts2.Core.MonsterMoves.Intents.HealIntent())
+                {
+                    FollowUpStateId = x.Next, MustPerformOnceBeforeTransitioning = true, _performedAtLeastOnce = x.Done
+                }, forceTransition: true);
+            }
         }
+        return all;
+    }
 
-        run.Rng.LoadFromSerializable(f.Rng);
+    private List<(CardModel, NetFullCombatState.CardState)> RestorePlayers(
+        RunState run, CombatManager cm, CombatState cs, NetFullCombatState f)
+    {
         List<(CardModel, NetFullCombatState.CardState)> cards = new();
         for (int i = 0; i < f.Players.Count; i++)
         {
@@ -309,6 +408,17 @@ internal sealed class Snap
             pcs._stars = st.stars;
             p._gold = st.gold;
             p.PlayerRng.LoadFromSerializable(st.rngSet);
+            foreach (var card in p.Deck.Cards.ToList())
+            {
+                p.Deck.RemoveInternal(card, true);
+                run.RemoveCard(card);
+            }
+            foreach (var saved in x.Deck)
+            {
+                var card = CardModel.FromSerializable(saved);
+                run.AddCard(card, p);
+                p.Deck.AddInternal(card, -1, true);
+            }
             foreach (RelicModel r in p.Relics.ToList())
             {
                 p.RemoveRelicInternal(r, true);
@@ -354,6 +464,7 @@ internal sealed class Snap
             for (int k = 0; k < st.piles.Count; k++)
             {
                 CardPile pile = pcs.AllPiles.First(q => q.Type == st.piles[k].pileType);
+                var savedCards = x.Piles?[pcs.AllPiles.ToList().IndexOf(pile)];
                 for (int n = 0; n < st.piles[k].cards.Count; n++)
                 {
                     NetFullCombatState.CardState cst = st.piles[k].cards[n];
@@ -363,9 +474,9 @@ internal sealed class Snap
                     {
                         c.AfflictInternal(ModelDb.GetById<AfflictionModel>(cst.affliction).ToMutable(), cst.afflictionCount);
                     }
-                    if (x.Piles != null)
+                    if (savedCards != null)
                     {
-                        Fill(c, x.Piles[pcs.AllPiles.ToList().IndexOf(pile)][n]);
+                        Fill(c, savedCards[n]);
                     }
                     pile.AddInternal(c, -1, true);
                     cards.Add((c, cst));
@@ -382,35 +493,11 @@ internal sealed class Snap
                 cm._turnState!.PlayersReadyToEndTurn.Add(p);
             }
         }
-        History?.Load(run);
-        for (int i = 0; i < all.Count; i++)
-        {
-            var c = all[i];
-            var st = f.Creatures[i];
-            if (c.CombatId != Creatures[i].Id || c.Monster?.Id != st.monsterId ||
-                c.CurrentHp != st.currentHp || c.Block != st.block || c.MaxHp != st.maxHp ||
-                !c.Powers.Select(p => (p.Id, p.Amount)).SequenceEqual(st.powers.Select(p => (p.id, p.amount))))
-                throw new InvalidOperationException("Creature mismatch");
-        }
-        // needs every relic and power in place: keywords and costs include their effects
-        foreach ((CardModel c, NetFullCombatState.CardState st) in cards)
-        {
-            HashSet<CardKeyword> want = new(st.keywords ?? new List<CardKeyword>());
-            foreach (CardKeyword k in c.Keywords.Except(want).ToList())
-            {
-                c.RemoveKeyword(k);
-            }
-            foreach (CardKeyword k in want.Except(c.Keywords).ToList())
-            {
-                c.AddKeyword(k);
-            }
-            int diff = (st.energyCost ?? c.EnergyCost.Canonical) - c.EnergyCost.GetWithModifiers(CostModifiers.All);
-            if (diff != 0)
-            {
-                if (History != null) Notes.Add("cost " + c.Id.Entry + " " + diff);
-                c.EnergyCost.AddThisTurnOrUntilPlayed(diff);
-            }
-        }
+        return cards;
+    }
+
+    private static void VerifyInventoryAndRng(RunState run, NetFullCombatState f)
+    {
         var check = NetFullCombatState.FromRun(run, null);
         if (f.Rng.Seed != check.Rng.Seed ||
             !f.Rng.Rngs.OrderBy(x => x.Key).SequenceEqual(check.Rng.Rngs.OrderBy(x => x.Key)))
@@ -452,6 +539,8 @@ internal sealed class Graph
     public List<(int Player, int Pile, int N, SerializableCard? Card, ulong Owner)> _cards = new();
     public object? Root;
     public List<List<object?>> PowerData = new();
+    public List<(uint Owner, int Power, object? Card, SerializableCard? Deck)> Stolen = new();
+    public List<int> Dupes = new();
     public List<object?[]> Costs = new();
     public int Count;
 
@@ -485,7 +574,7 @@ internal sealed class Graph
                     g._index[piles[k].Cards[n]] = g._cards.Count;
                     g._cards.Add((p, k, n, null, 0));
                     CardModel c = piles[k].Cards[n];
-                    g.Costs.Add(new[] { g.Enc(c._temporaryStarCosts, 0), c.EnergyCost._base, c.EnergyCost._capturedXValue, g.Enc(c.EnergyCost._localModifiers, 0) });
+                    g.Costs.Add(new[] { g.Enc(c._temporaryStarCosts, 0), c.EnergyCost._base, c.EnergyCost._capturedXValue, g.Enc(c.EnergyCost._localModifiers, 0), c.EnergyCost.WasJustUpgraded });
                 }
             }
         }
@@ -494,6 +583,9 @@ internal sealed class Graph
         foreach (Creature c in CombatManager.Instance.DebugOnlyGetState()!.Creatures)
         {
             g.PowerData.Add(c.Powers.Select(p => g.Enc(p._internalData, 0)).ToList());
+            for (int k = 0; k < c.Powers.Count; k++)
+                if (c.Powers[k] is SwipePower { StolenCard: { } stolen })
+                    g.Stolen.Add((c.CombatId!.Value, k, g.Enc(stolen, 0), stolen.DeckVersion?.ToSerializable()));
         }
         g._index = null;
         return g;
@@ -523,6 +615,7 @@ internal sealed class Graph
                         return null;
                     }
                     _index[c] = i = _cards.Count;
+                    if (c.IsDupe) Dupes.Add(i);
                     _cards.Add((0, 0, 0, c.ToSerializable(), c._owner?.NetId ?? 0));
                 }
                 return new Cd(i);
@@ -574,6 +667,14 @@ internal sealed class Graph
             c.EnergyCost._base = (int)Costs[i][1]!;
             c.EnergyCost._capturedXValue = (int)Costs[i][2]!;
             c.EnergyCost._localModifiers = (List<LocalCostModifier>)Dec(Costs[i][3])!;
+            c.EnergyCost.WasJustUpgraded = (bool)Costs[i][4]!;
+        }
+        foreach (int index in Dupes) ((CardModel)Dec(new Cd(index))!).IsDupe = true;
+        foreach (var stolen in Stolen)
+        {
+            var card = (CardModel)Dec(stolen.Card)!;
+            if (stolen.Deck != null) card.DeckVersion = CardModel.FromSerializable(stolen.Deck);
+            ((SwipePower)_creatures[stolen.Owner].Powers[stolen.Power]).StolenCard = card;
         }
         for (int i = 0; i < PowerData.Count; i++)
         {

@@ -26,7 +26,11 @@ tok.config = replace(tok.config, removal_rule=True, removal_ratings="configs/rem
                      rules_mode="free", commit_select=True)
 net.rules_mode = "free"
 policy = TorchPolicy(net, tok, mode="greedy", version=version, use_graphs=True)
-if policy.runner is not None:
+if policy.runner is None:
+    sys.exit("FP32 forecast requires the CUDA graph runner")
+policy.runner.dtype = torch.float32
+torch.backends.cuda.matmul.allow_tf32 = False
+with torch.inference_mode():
     # Pay CUDA initialization costs before accepting a live board.
     shape = policy.runner.pad_shape(BatchShape(1, tok.config.bucket(128), 16, 64, 64, 64, 256))
     _, size = packed_layout(shape, tok.width, policy.draw_k, random_ban_input=policy.random_ban_input)
@@ -46,7 +50,10 @@ try:
             logits = policy.finish(policy.launch(samples, np.array([frame.n_actions]))).logits[0]
             print(int(rows[logits[rows].argmax()]), file=host.stdin, flush=True)
         elif line.startswith(("READY", "RESULT ", "FAIL ")):
-            print(line, end="", flush=True)
+            if line.startswith("READY"):
+                print("READY 115-fp32", flush=True)
+            else:
+                print(line, end="", flush=True)
             request = sys.stdin.readline()
             if not request:
                 break

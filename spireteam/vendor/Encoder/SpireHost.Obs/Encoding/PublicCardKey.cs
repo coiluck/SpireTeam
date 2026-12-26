@@ -57,6 +57,18 @@ public sealed partial class ObsEncoder
         }
     }
 
+    // Reuse the encoder's instance-to-class map before the next canonicalization.
+    public List<CardModel>[]? SelectionClasses(RunContext ctx, IReadOnlyList<CardModel> cards, PileType pile,
+        int seat, bool unpowered, List<CardModel> options, List<int> counts)
+    {
+        CanonicalClasses(ctx, cards, pile, seat, unpowered, options, counts);
+        if (options.Count == cards.Count) return null;
+        var members = new List<CardModel>[options.Count];
+        for (int i = 0; i < members.Length; i++) members[i] = new List<CardModel>(counts[i]);
+        for (int i = 0; i < cards.Count; i++) members[_keyEncoder!._newRelOfInstance[i]].Add(cards[i]);
+        return members;
+    }
+
     private ObsEncoder? _exactKeyEncoder;
     private readonly List<CardModel> _exactClasses = new List<CardModel>();
     private readonly List<int> _exactCounts = new List<int>();
