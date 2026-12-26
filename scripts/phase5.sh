@@ -1,31 +1,17 @@
 #!/usr/bin/env bash
-# SpireTeamのDLLをビルドする。重みはSpireMate公式v0.6.0のものを使う。
+# ゲーム v0.115.0 用の重みを生成し、SpireTeamのDLLをビルドする。
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 game=${1:-"/mnt/d/AppFolder/steam/steamapps/common/Slay the Spire 2"}
 cd "$root/spireteam"
 export DOTNET_ROOT="$root/sdk" PATH="$root/sdk:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 export CUDA_VISIBLE_DEVICES=
-official=.work/official/x/SpireMate
+python="${SPIRE_WORK:-$HOME/spireteam}/venv/bin/python"
 sha=395dc11003ea6abed934d9ce13cec62c151715b30399a0d7805978a4e3bdbbf0
 
-"${SPIRE_WORK:-$HOME/spireteam}/venv/bin/python" tools/prepare_engine.py --offline
-python3 - "$official/models" <<'PY'
-import hashlib, re, shutil, sys
-from pathlib import Path
-# 変換結果と公式の重みは丸め誤差だけが違う。ヘッダーの一致を確認して公式側に揃える。
-def header(p):
-    with p.open("rb") as f:
-        return f.read(int.from_bytes(f.read(8), "little"))
-for code in Path(".work/neural").glob("Net_*.g.cs"):
-    name = code.name[4:-5] + ".safetensors"
-    ours, theirs = Path(".work/neural") / name, Path(sys.argv[1]) / name
-    assert header(ours) == header(theirs), name
-    shutil.copyfile(theirs, ours)
-    text, n = re.subn('(const string Sha256 = ")[a-f0-9]{64}', r"\g<1>" + hashlib.sha256(theirs.read_bytes()).hexdigest(), code.read_text("utf-8"))
-    assert n == 1, name
-    code.write_text(text, "utf-8")
-PY
+# 元モデルの照合と変換後、重みのメタデータと生成コード内のSHA-256を検証する。
+"$python" tools/prepare_engine.py --offline
+"$python" tools/pack_engine.py
 
 mkdir -p .work/refs
 dotnet build tools/Publicizer/Publicizer.csproj -c Release
