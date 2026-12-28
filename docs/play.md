@@ -1,12 +1,12 @@
 # 導入と遊び方
 
-**対応環境はWindows x64、Slay the Spire 2 v0.115.0、SpireTeam 0.1.0。** 全員が同じゲーム版とMODを使う。
+**対応環境はWindows x64、Slay the Spire 2 v0.115.0、SpireTeam 0.1.1。** 全員が同じゲーム版とMODを使う。
 
 ホストもゲストも通常のZIPだけで遊べる。攻撃予測はホストが計算し、ゲストに結果を送る。Windows版は.NETとONNX Runtimeを同梱しており、UbuntuやPythonの導入は不要。別PCからのSteam経由の参加は未検証。
 
 ## 導入手順
 
-1. `SpireTeam-0.1.0-win64.zip` を用意し、ゲームを終了する。
+1. `SpireTeam-0.1.1-win64.zip` を用意し、ゲームを終了する。
 2. Steamのライブラリでゲームを右クリックし、「管理」→「ローカルファイルを閲覧」を選ぶ。
 3. `SlayTheSpire2.exe` と同じ場所に `mods` フォルダーを作る。すでにある場合はそのまま使い、旧版の `SpireTeam` や `SpireMate` はゲーム外に退避する。
 4. ZIP内の `SpireTeam` フォルダーを丸ごと `mods` に入れる。`mods\SpireTeam\SpireTeam.json` があれば配置は完了。
